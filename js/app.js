@@ -75,7 +75,10 @@ class CarrinhoCertoApp {
     this.elDivergenceBanner = document.getElementById('divergence-banner');
     this.elDivergenceIcon = document.getElementById('divergence-icon');
     this.elDivergenceText = document.getElementById('divergence-text');
+    this.elDivergenceTip = document.getElementById('divergence-tip');
     this.elCashierAuditList = document.getElementById('cashier-audit-list');
+    this.elMarketInputName = document.getElementById('market-input-name');
+    this.elPendingTransferCount = document.getElementById('pending-transfer-count');
     this.elBtnCloseCheckout = document.getElementById('btn-close-checkout-modal');
     this.elBtnConfirmFinish = document.getElementById('btn-confirm-and-finish');
 
@@ -84,6 +87,9 @@ class CarrinhoCertoApp {
     this.elModalHistoryClose = document.getElementById('modal-history-close');
     this.elBtnHistoryToggle = document.getElementById('btn-history-toggle');
     this.elHistoryContainer = document.getElementById('history-items-container');
+
+    // Toast de Notificação
+    this.elToast = document.getElementById('toast');
 
     // Scanner
     Scanner.init({
@@ -486,16 +492,35 @@ class CarrinhoCertoApp {
     return this.cartItems.reduce((acc, it) => acc + (it.price * (it.qty || 1)), 0);
   }
 
+  showToast(message, duration = 3000) {
+    if (!this.elToast) return;
+    this.elToast.textContent = message;
+    this.elToast.classList.remove('hidden');
+    clearTimeout(this.toastTimeout);
+    this.toastTimeout = setTimeout(() => {
+      this.elToast.classList.add('hidden');
+    }, duration);
+  }
+
   // Modal Conferir no Caixa
   openCashierModal() {
     if (this.cartItems.length === 0) {
-      alert('O carrinho está vazio. Adicione itens antes de conferir no caixa.');
+      this.showToast('O carrinho está vazio. Adicione itens antes de conferir.');
       return;
     }
 
     const shelfTotal = this.getShelfSubtotal();
     this.elCashierShelfTotal.textContent = `R$ ${shelfTotal.toFixed(2).replace('.', ',')}`;
-    this.elCashierInputTotal.value = shelfTotal.toFixed(2).replace('.', ',');
+    
+    // Se ainda não foi digitado um total de caixa específico, sugere o valor da prateleira
+    if (!this.elCashierInputTotal.value || this.elCashierInputTotal.value === '0,00') {
+      this.elCashierInputTotal.value = shelfTotal.toFixed(2).replace('.', ',');
+    }
+
+    if (this.elPendingTransferCount) {
+      this.elPendingTransferCount.textContent = this.pendingItems.length;
+    }
+
     this.evaluateCashierDivergence();
     this.renderCashierAuditList();
     this.elModalCheckout.classList.remove('hidden');
@@ -516,64 +541,114 @@ class CarrinhoCertoApp {
       this.elDivergenceBanner.classList.add('match');
       this.elDivergenceIcon.textContent = '✅';
       this.elDivergenceText.textContent = 'Valores conferem perfeitamente com a gôndola!';
+      if (this.elDivergenceTip) this.elDivergenceTip.classList.add('hidden');
     } else if (diff > 0) {
       this.elDivergenceBanner.classList.add('above');
       this.elDivergenceIcon.textContent = '⚠️';
-      const pct = ((diff / shelfTotal) * 100).toFixed(1);
-      this.elDivergenceText.innerHTML = `<strong>Atenção:</strong> Cobrança <strong>+R$ ${diff.toFixed(2).replace('.', ',')} (${pct}%)</strong> acima da gôndola!`;
+      const pct = shelfTotal > 0 ? ((diff / shelfTotal) * 100).toFixed(1) : '0';
+      this.elDivergenceText.innerHTML = `Cobrança <strong>+R$ ${diff.toFixed(2).replace('.', ',')} (${pct}%)</strong> acima da gôndola!`;
+      if (this.elDivergenceTip) this.elDivergenceTip.classList.remove('hidden');
     } else {
       this.elDivergenceBanner.classList.add('below');
       this.elDivergenceIcon.textContent = '🎉';
       this.elDivergenceText.textContent = `Cobrança -R$ ${Math.abs(diff).toFixed(2).replace('.', ',')} abaixo da gôndola (desconto/promoção).`;
+      if (this.elDivergenceTip) this.elDivergenceTip.classList.add('hidden');
     }
   }
 
   renderCashierAuditList() {
     this.elCashierAuditList.innerHTML = '';
     this.cartItems.forEach(item => {
-      const sub = (item.price * (item.qty || 1)).toFixed(2).replace('.', ',');
+      const shelfItemTotal = (item.price * (item.qty || 1));
+      const cashierItemPrice = item.cashierPrice !== undefined ? item.cashierPrice : item.price;
+      const cashierItemTotal = (cashierItemPrice * (item.qty || 1));
+      const itemDiff = Number((cashierItemTotal - shelfItemTotal).toFixed(2));
+      const isDivergent = itemDiff > 0.01;
+
       const row = document.createElement('div');
-      row.className = 'audit-item';
+      row.className = `audit-item ${isDivergent ? 'divergent' : ''}`;
       row.innerHTML = `
-        <div>
-          <strong>${item.name}</strong> 
-          <span class="text-muted">(${item.qty} ${item.unit})</span>
+        <div class="audit-info">
+          <span class="audit-title">${item.name} (${item.qty} ${item.unit})</span>
+          <div class="audit-comparison">
+            Gôndola: <span class="shelf-val">R$ ${shelfItemTotal.toFixed(2).replace('.', ',')}</span> 
+            • Caixa: <span class="cashier-val-pill">R$ ${cashierItemTotal.toFixed(2).replace('.', ',')}</span>
+          </div>
         </div>
-        <div>
-          <span>R$ ${sub}</span>
+        <div class="audit-status">
+          ${isDivergent ? `<span class="badge-audit-divergence">+R$ ${itemDiff.toFixed(2).replace('.', ',')}</span>` : `<span class="badge-audit-ok">OK</span>`}
+          <button class="btn-audit-remove" title="Devolver item para pendentes" type="button">Devolver ↩</button>
         </div>
       `;
-      // Ao tocar, permite auditar ou contestar o valor desse item
-      row.addEventListener('click', () => {
-        const novo = prompt(`Valor cobrado no caixa para "${item.name}":`, item.price.toFixed(2).replace('.', ','));
-        if (novo) {
-          const parsed = Scanner.parseBRLToFloat(novo);
+
+      // Ao clicar na linha, permite auditar o valor que o caixa cobrou
+      row.querySelector('.audit-info').addEventListener('click', () => {
+        const inputPrompt = prompt(
+          `Preço da Gôndola: R$ ${item.price.toFixed(2).replace('.', ',')}\n\nQuanto o leitor do caixa cobrou por "${item.name}"?`,
+          cashierItemPrice.toFixed(2).replace('.', ',')
+        );
+        if (inputPrompt !== null) {
+          const parsed = Scanner.parseBRLToFloat(inputPrompt);
           if (parsed > 0) {
-            item.price = parsed;
-            this.saveAndRender();
-            this.openCashierModal();
+            item.cashierPrice = parsed;
+            // Recalcula a soma total do caixa caso haja itens auditados
+            this.recalcCashierTotalFromAudit();
+            this.renderCashierAuditList();
+            this.evaluateCashierDivergence();
           }
         }
       });
+
+      // Botão Devolver
+      row.querySelector('.btn-audit-remove').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (confirm(`Devolver "${item.name}" para a lista de pendentes?`)) {
+          this.moveBackToPending(item.id);
+          this.openCashierModal();
+          this.showToast(`"${item.name}" foi devolvido para os pendentes.`);
+        }
+      });
+
       this.elCashierAuditList.appendChild(row);
     });
+  }
+
+  // Atualiza o Total Cobrado no Caixa se itens forem alterados individualmente na auditoria
+  recalcCashierTotalFromAudit() {
+    let auditedTotal = 0;
+    this.cartItems.forEach(it => {
+      const p = it.cashierPrice !== undefined ? it.cashierPrice : it.price;
+      auditedTotal += p * (it.qty || 1);
+    });
+    this.elCashierInputTotal.value = auditedTotal.toFixed(2).replace('.', ',');
   }
 
   finishShoppingAndClose() {
     const shelfTotal = this.getShelfSubtotal();
     const cashierVal = Scanner.parseBRLToFloat(this.elCashierInputTotal.value);
+    const marketName = (this.elMarketInputName && this.elMarketInputName.value.trim()) || 'Supermercado';
+
+    const countLeftover = this.pendingItems.length;
 
     Storage.finishShopping({
-      market: 'Supermercado',
+      market: marketName,
       cashierTotal: cashierVal,
       shelfTotal: shelfTotal,
       items: this.cartItems,
       leftoverPending: this.pendingItems // Salva itens não comprados como pendentes da próxima vez
     });
 
+    if (this.elMarketInputName) this.elMarketInputName.value = '';
+    this.elCashierInputTotal.value = '0,00';
+
     this.closeCashierModal();
     this.loadState();
-    alert('Compra salva no histórico! Os itens não comprados permaneceram na lista para a próxima compra.');
+
+    if (countLeftover > 0) {
+      this.showToast(`Compra finalizada! ${countLeftover} itens não comprados foram salvos para a próxima.`);
+    } else {
+      this.showToast('Compra finalizada com sucesso! Todos os itens foram comprados.');
+    }
   }
 
   // Modal Histórico

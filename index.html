@@ -229,12 +229,27 @@
           <div id="divergence-text">Valores conferem perfeitamente!</div>
         </div>
 
+        <div id="divergence-tip" class="divergence-tip-box hidden">
+          💡 <strong>Divergência detectada!</strong> Toque no item abaixo que você suspeita que passou mais caro para confrontar com a gôndola e reclamar com o operador.
+        </div>
+
         <!-- Lista de Itens do Carrinho para Auditoria Item a Item -->
         <div class="audit-header">
-          <h4>Auditar Itens (Toque para ajustar o valor do caixa):</h4>
+          <h4>Auditar Itens (Preço da Gôndola vs. Caixa):</h4>
+          <span class="audit-subtext">Toque no item para testar ou registrar o preço que passou no leitor</span>
         </div>
         <div id="cashier-audit-list" class="audit-list">
           <!-- Renderizado via JS -->
+        </div>
+
+        <!-- Campo opcional de Nome do Mercado ao Encerrar -->
+        <div class="market-name-row">
+          <label for="market-input-name" class="market-label">Mercado (opcional):</label>
+          <input type="text" id="market-input-name" placeholder="Ex: Pão de Açúcar, Carrefour, Atacadão..." class="market-input">
+        </div>
+
+        <div class="pending-transfer-notice" id="pending-transfer-notice">
+          📌 <span id="pending-transfer-count">0</span> itens pendentes continuarão salvos para a sua próxima compra.
         </div>
 
         <div class="modal-actions-row">
@@ -260,6 +275,8 @@
         </div>
       </div>
     </div>
+    <!-- Toast de Notificação -->
+    <div id="toast" class="toast hidden"></div>
   </div>
 
   <!-- Scripts Modulares -->
