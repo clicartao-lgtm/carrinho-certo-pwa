@@ -19,39 +19,39 @@ O **Carrinho Certo** elimina surpresas no caixa do supermercado, permitindo regi
 - [x] Controle de versão Git com `.gitignore` e documentação.
 
 ### 📋 Etapa 2: Lista Inteligente e Gestão de Pendências
-- [ ] Adição ágil por texto e ditado por voz via `Web Speech API`.
-- [ ] Interpretação de múltiplos itens e quantidades automáticas (ex: *"2 leite condensado, tomate, alface"*).
-- [ ] Separação visual clara:
+- [x] Adição ágil por texto e ditado por voz via `Web Speech API`.
+- [x] Interpretação de múltiplos itens e quantidades automáticas (ex: *"2 leite condensado, tomate, alface"*).
+- [x] Separação visual clara:
   - **Falta Pegar (Pendentes)** sempre em destaque no topo.
   - **No Carrinho (Concluídos)** logo abaixo.
-- [ ] Quantidade padrão assumida como `1x` sem atrito.
-- [ ] Adição de itens avulsos a qualquer momento.
-- [ ] Substituição rápida em 1 toque (ex: pegar peito de peru no lugar de salame da lista).
-- [ ] Preservação de itens não comprados para a próxima compra.
+- [x] Quantidade padrão assumida como `1x` sem atrito.
+- [x] Adição de itens avulsos a qualquer momento.
+- [x] Substituição rápida em 1 toque (ex: pegar peito de peru no lugar de salame da lista).
+- [x] Preservação de itens não comprados para a próxima compra.
 
 ### ⚡ Etapa 3: Registro Rápido no Corredor (Zero Fotos Salvas)
-- [ ] Modal/barra de ação rápida ao tocar no item ou adicionar avulso.
-- [ ] **Teclado numérico direto:** digitação em centavos sem pontuação (`1498` ➔ `R$ 14,98`).
-- [ ] **Leitura ao vivo pela câmera (OCR local):**
+- [x] Modal/barra de ação rápida ao tocar no item ou adicionar avulso.
+- [x] **Teclado numérico direto:** digitação em centavos sem pontuação (`1498` ➔ `R$ 14,98`).
+- [x] **Leitura ao vivo pela câmera (OCR local):**
   - Mira fina retangular focalizada na etiqueta de preço da gôndola.
   - Processamento em memória e descarte imediato do frame (`video -> canvas -> OCR`).
   - **Zero fotos** baixadas ou salvas na galeria do celular.
-- [ ] Ajuste opcional e rápido de quantidade (`-` / `+` ou peso em kg).
-- [ ] **Subtotal da Prateleira ao vivo** fixo e sempre visível.
+- [x] Ajuste opcional e rápido de quantidade (`-` / `+` ou peso em kg).
+- [x] **Subtotal da Prateleira ao vivo** fixo e sempre visível.
 
 ### 🛡️ Etapa 4: Modo "Conferir no Caixa" & Divergência
-- [ ] Tela/modo de conferência acessível em 1 toque antes do pagamento.
-- [ ] Comparação instantânea: **Subtotal da Prateleira** vs. **Total Cobrado no Caixa**.
-- [ ] Alerta visual destacado de divergência em R$ e % (ex: `+R$ 1,01 acima da gôndola`).
-- [ ] Lista de conferência rápida: toque no item que passou mais caro, digite o valor do visor do caixa e descubra a origem do erro para contestar antes de pagar.
-- [ ] Encerramento da compra com transferência automática dos itens não comprados para a lista de pendentes da próxima visita.
+- [x] Tela/modo de conferência acessível em 1 toque antes do pagamento.
+- [x] Comparação instantânea: **Subtotal da Prateleira** vs. **Total Cobrado no Caixa**.
+- [x] Alerta visual destacado de divergência em R$ e % (ex: `+R$ 1,01 acima da gôndola`).
+- [x] Lista de conferência rápida: toque no item que passou mais caro, digite o valor do visor do caixa e descubra a origem do erro para contestar antes de pagar.
+- [x] Encerramento da compra com transferência automática dos itens não comprados para a lista de pendentes da próxima visita.
 
 ### 📊 Etapa 5: Histórico Local, Gastos e Repetição
-- [ ] Armazenamento local persistente (`localStorage` / `IndexedDB`).
-- [ ] Resumo do **Gasto Acumulado no Mês**.
-- [ ] Histórico detalhado de compras com divergências identificadas.
-- [ ] Botão **"Repetir Compra"** em 1 toque (carrega itens como pendentes mantendo o último preço como referência).
-- [ ] Orientações de deploy contínuo no GitHub Pages / Vercel.
+- [x] Armazenamento local persistente (`localStorage` / `IndexedDB`).
+- [x] Resumo do **Gasto Acumulado no Mês**.
+- [x] Histórico detalhado de compras com divergências identificadas e accordion de itens.
+- [x] Botão **"Repetir Compra"** em 1 toque (carrega itens como pendentes mantendo o último preço como referência).
+- [x] Orientações de deploy contínuo no GitHub Pages / Vercel.
 
 ---
 

@@ -41,18 +41,56 @@ carrinho-certo-pwa/
 ---
 
 ## 🚀 Como Executar Localmente
-Como se trata de um PWA estático de altíssima performance, não requer NodeJS ou backend:
-1. Abra um servidor HTTP local simples na pasta do projeto:
+O projeto já conta com um servidor HTTP nativo do Windows embutido:
+1. **Opção 1 (Mais rápida):** Dê um duplo-clique no arquivo `iniciar-app.bat`. Ele iniciará o servidor e abrirá o navegador automaticamente em `http://localhost:8080/`.
+2. **Opção 2 (Via PowerShell):**
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\server.ps1
+   ```
+3. **Opção 3 (Python ou Node):**
    ```bash
-   # Opção com Python:
    python -m http.server 8080
-   # Ou com Node npx:
+   # ou
    npx serve .
    ```
-2. Acesse no navegador: `http://localhost:8080` (ou o IP local do computador no celular conectado ao mesmo Wi-Fi).
 
 ---
 
-## 🌐 Publicação no GitHub Pages / Vercel
-- **GitHub Pages:** Ative em *Settings > Pages > Branch: main / root*.
-- **Vercel:** Conecte o repositório e faça deploy como Static Site com 1 clique.
+## 🌐 Como Conectar e Subir no seu GitHub (Passo a Passo)
+
+### 1. Crie o repositório no GitHub
+1. Acesse [github.com/new](https://github.com/new).
+2. Dê o nome de `carrinho-certo-pwa`.
+3. Deixe o repositório **Público** (ou Privado) e **não** marque "Add a README file" (pois o projeto já tem).
+4. Clique em **Create repository**.
+
+### 2. Conecte o repositório local ao seu GitHub
+Abra o terminal PowerShell ou Prompt de Comando na pasta `C:\Users\pc\carrinho-certo-pwa` e execute:
+
+```powershell
+# Usando o Git configurado no projeto:
+git remote add origin https://github.com/SEU_USUARIO/carrinho-certo-pwa.git
+git branch -M main
+git push -u origin main
+```
+*(Substitua `SEU_USUARIO` pelo seu nome de usuário no GitHub).*
+
+---
+
+## 🚀 Publicação Online Gratuita
+
+### Opção A: GitHub Pages (Sem custo e nativo do GitHub)
+1. No seu repositório no GitHub, clique na aba **Settings** (Configurações).
+2. No menu lateral esquerdo, clique em **Pages**.
+3. Em **Build and deployment > Source**, selecione **Deploy from a branch**.
+4. Em **Branch**, escolha `main` e a pasta `/(root)`, depois clique em **Save**.
+5. Em cerca de 1 minuto, o link público do seu PWA estará ativo em:
+   `https://SEU_USUARIO.github.io/carrinho-certo-pwa/`
+6. Abra esse link no navegador do celular (Chrome ou Safari) e selecione **"Adicionar à Tela Inicial"** ou **"Instalar Aplicativo"**!
+
+### Opção B: Vercel (Deploy contínuo e SSL ultrarrápido)
+1. Acesse [vercel.com](https://vercel.com) e faça login com seu GitHub.
+2. Clique em **Add New... > Project**.
+3. Selecione o repositório `carrinho-certo-pwa`.
+4. Mantenha as opções padrões (Static Site / Other) e clique em **Deploy**.
+5. Seu PWA estará publicado com domínio HTTPS gratuito (ex: `https://carrinho-certo-pwa.vercel.app`).

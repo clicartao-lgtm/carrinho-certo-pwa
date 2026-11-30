@@ -657,33 +657,67 @@ class CarrinhoCertoApp {
     this.elHistoryContainer.innerHTML = '';
 
     if (history.length === 0) {
-      this.elHistoryContainer.innerHTML = '<div class="empty-state">Nenhuma compra anterior registrada.</div>';
+      this.elHistoryContainer.innerHTML = '<div class="empty-state">Nenhuma compra anterior registrada. Ao encerrar sua primeira compra, ela aparecerá aqui!</div>';
     } else {
       history.forEach(p => {
         const dateStr = new Date(p.date).toLocaleDateString('pt-BR', {
           day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
         });
+        const marketLabel = p.market || 'Supermercado';
         const card = document.createElement('div');
         card.className = 'history-card';
+
+        const itemsHtml = p.items.map(it => `
+          <div class="history-item-row">
+            <span>${it.name} <small>(${it.qty} ${it.unit || 'un'})</small></span>
+            <span>R$ ${(it.subtotal || (it.price * it.qty)).toFixed(2).replace('.', ',')}</span>
+          </div>
+        `).join('');
+
         card.innerHTML = `
           <div class="history-card-header">
-            <span class="history-date">📅 ${dateStr}</span>
-            <span class="history-total">R$ ${(p.paidTotal || p.shelfTotal).toFixed(2).replace('.', ',')}</span>
+            <div>
+              <span class="history-market-badge">${marketLabel}</span>
+              <span class="history-date">📅 ${dateStr}</span>
+            </div>
+            <div class="history-card-right">
+              <span class="history-total">R$ ${(p.paidTotal || p.shelfTotal).toFixed(2).replace('.', ',')}</span>
+              <button class="btn-history-del" title="Excluir este registro" data-id="${p.id}">&times;</button>
+            </div>
           </div>
           <div class="history-details">
-            <small>${p.items.length} itens registrados</small>
+            <details class="history-accordion">
+              <summary>${p.items.length} itens registrados (toque para ver)</summary>
+              <div class="history-items-breakdown">
+                ${itemsHtml}
+              </div>
+            </details>
             ${p.difference > 0 ? `<div class="history-diff-alert">⚠️ Pagou +R$ ${p.difference.toFixed(2).replace('.', ',')} acima da gôndola</div>` : ''}
+            ${p.difference < 0 ? `<div class="history-diff-bonus">🎉 Economizou R$ ${Math.abs(p.difference).toFixed(2).replace('.', ',')} em promoções</div>` : ''}
           </div>
           <button class="btn-repeat-shopping" data-id="${p.id}">
-            🔄 Repetir Itens Desta Compra
+            🔄 Repetir Itens Desta Compra (${p.items.length} itens)
           </button>
         `;
 
+        // Botão Repetir Compra
         card.querySelector('.btn-repeat-shopping').addEventListener('click', () => {
-          if (confirm('Carregar itens desta compra para a lista de pendentes?')) {
+          if (confirm(`Deseja carregar os ${p.items.length} itens desta compra como pendentes para uma nova visita?`)) {
             Storage.repeatPurchase(p.id);
             this.loadState();
             this.closeHistoryModal();
+            this.showToast(`${p.items.length} itens carregados na lista de pendentes!`);
+          }
+        });
+
+        // Botão Excluir Compra
+        card.querySelector('.btn-history-del').addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (confirm('Deseja realmente excluir este registro do histórico?')) {
+            Storage.deletePurchase(p.id);
+            this.openHistoryModal();
+            this.loadState();
+            this.showToast('Registro de compra excluído.');
           }
         });
 

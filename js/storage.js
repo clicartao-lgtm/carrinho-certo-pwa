@@ -133,5 +133,16 @@ export const Storage = {
 
     this.savePendingItems(newPending);
     return true;
+  },
+
+  // Exclui uma compra do histórico
+  deletePurchase(purchaseId) {
+    let history = this.getHistory();
+    history = history.filter(p => p.id !== purchaseId);
+    try {
+      localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(history));
+    } catch (e) {
+      console.error('Erro ao excluir compra:', e);
+    }
   }
 };
