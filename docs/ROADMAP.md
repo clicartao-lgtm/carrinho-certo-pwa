@@ -55,9 +55,12 @@ O **Carrinho Certo** elimina surpresas no caixa do supermercado, permitindo regi
 
 ---
 
-## 🔮 Futuro (V2 - Fora do Escopo Atual)
-- Comparador de custo-benefício de gramatura (ex: papel higiênico 20m vs 30m, sabão em pó 800g vs 1.6kg).
-- Sincronização entre múltiplos dispositivos familiares (WebRTC / Nuvem opcional).
-- Exportação de relatórios em PDF / Excel / CSV.
-- Gráficos históricos de inflação pessoal por categoria de produto.
-- Leitura de QR Code de Nota Fiscal Eletrônica (NFC-e).
+## 🔮 Evolução (V2)
+- [x] **Modo Família & Contabilidade Compartilhada da Casa:**
+  - Identificação sem senhas (Nome do Membro + Código da Casa).
+  - Arquitetura híbrida 100% offline-first com fila de sincronização em nuvem via Firebase Firestore.
+  - Histórico mensal consolidado da família, resumo de gastos por pessoa e linha do tempo unificada com atualização em tempo real.
+- [ ] Comparador de custo-benefício de gramatura (ex: papel higiênico 20m vs 30m, sabão em pó 800g vs 1.6kg).
+- [ ] Exportação de relatórios em PDF / Excel / CSV.
+- [ ] Gráficos históricos de inflação pessoal por categoria de produto.
+- [ ] Leitura de QR Code de Nota Fiscal Eletrônica (NFC-e).

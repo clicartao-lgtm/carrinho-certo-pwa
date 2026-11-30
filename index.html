@@ -20,7 +20,13 @@
       <div class="brand">
         <span class="logo">🛒</span>
         <div>
-          <h1>Carrinho Certo</h1>
+          <div class="brand-title-row">
+            <h1>Carrinho Certo</h1>
+            <button id="btn-family-badge" class="family-badge" type="button" title="Configurar Modo Família">
+              <span class="family-icon">🏠</span>
+              <span id="family-badge-text">CASA-2026</span>
+            </button>
+          </div>
           <span id="market-name-label" class="market-badge">Supermercado</span>
         </div>
       </div>
@@ -33,11 +39,14 @@
     <!-- Resumo Mensal / Topo Informativo -->
     <section class="monthly-summary-card">
       <div class="summary-info">
-        <span class="summary-title">Gasto Acumulado no Mês</span>
+        <div class="summary-title-row">
+          <span class="summary-title" id="summary-month-title">Gasto da Casa no Mês</span>
+          <span id="summary-user-share" class="user-share-pill">Você: R$ 0,00</span>
+        </div>
         <span id="monthly-spent" class="summary-amount">R$ 0,00</span>
       </div>
-      <button id="btn-history-toggle" class="btn-secondary-sm" title="Ver Histórico">
-        📋 Histórico
+      <button id="btn-history-toggle" class="btn-secondary-sm" title="Ver Histórico da Casa">
+        📊 Histórico
       </button>
     </section>
 
@@ -248,6 +257,15 @@
           <input type="text" id="market-input-name" placeholder="Ex: Pão de Açúcar, Carrefour, Atacadão..." class="market-input">
         </div>
 
+        <!-- Identificação do Membro que está comprando -->
+        <div class="market-name-row family-member-row">
+          <label for="checkout-member-name" class="market-label">Registrar compra como:</label>
+          <div class="member-input-badge-wrap">
+            <input type="text" id="checkout-member-name" placeholder="Ex: João, Esposa..." class="market-input member-input">
+            <span id="checkout-house-tag" class="checkout-house-tag">🏠 CASA-2026</span>
+          </div>
+        </div>
+
         <div class="pending-transfer-notice" id="pending-transfer-notice">
           📌 <span id="pending-transfer-count">0</span> itens pendentes continuarão salvos para a sua próxima compra.
         </div>
@@ -259,19 +277,102 @@
       </div>
     </div>
 
-    <!-- MODAL 3: Histórico e Repetição de Compras -->
+    <!-- MODAL 3: Histórico e Contabilidade Mensal da Casa -->
     <div id="modal-history" class="modal-backdrop hidden" role="dialog" aria-modal="true">
       <div class="modal-sheet history-sheet">
         <div class="modal-handle"></div>
         <div class="modal-header">
           <div>
-            <h3>Histórico de Compras</h3>
-            <span class="modal-subtitle">Compras anteriores salvas localmente</span>
+            <h3>Contabilidade da Casa 🏠</h3>
+            <span id="history-house-subtitle" class="modal-subtitle">Casa: CASA-2026 • Histórico Consolidado</span>
           </div>
           <button id="modal-history-close" class="btn-close" aria-label="Fechar">&times;</button>
         </div>
+
+        <!-- Painel de Filtro por Mês e Total Geral da Casa -->
+        <div class="history-controls-card">
+          <div class="month-selector-row">
+            <label for="history-month-select" class="month-label">Mês de Referência:</label>
+            <select id="history-month-select" class="month-select"></select>
+          </div>
+          <div class="history-highlight-box">
+            <div class="highlight-main">
+              <span class="highlight-caption">Total Gasto pela Casa no Mês</span>
+              <span id="history-month-total" class="highlight-val-lg">R$ 0,00</span>
+            </div>
+            <div class="highlight-meta">
+              <span id="history-month-count" class="badge-count">0 compras</span>
+              <span id="history-sync-indicator" class="sync-status-pill">🟢 Nuvem</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Resumo por Membro da Família -->
+        <div class="family-section-card">
+          <div class="family-section-header">
+            <h4>Divisão por Familiar</h4>
+            <small>Gastos de cada membro no mês selecionado</small>
+          </div>
+          <div id="family-breakdown-list" class="family-breakdown-list">
+            <!-- Cards/barras de cada pessoa renderizados via JS -->
+          </div>
+        </div>
+
+        <!-- Linha do Tempo Unificada -->
+        <div class="timeline-header">
+          <h4>Linha do Tempo de Compras</h4>
+          <small>Todas as idas ao mercado da família</small>
+        </div>
         <div id="history-items-container" class="history-list">
           <!-- Renderizado via JS -->
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 4: Perfil e Modo Família -->
+    <div id="modal-family" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-sheet family-sheet">
+        <div class="modal-handle"></div>
+        <div class="modal-header">
+          <div>
+            <h3>Perfil e Modo Família 🏠</h3>
+            <span class="modal-subtitle">Contabilidade Compartilhada sem Senhas</span>
+          </div>
+          <button id="modal-family-close" class="btn-close" aria-label="Fechar">&times;</button>
+        </div>
+
+        <div class="family-form">
+          <div class="form-group">
+            <label for="profile-member-name">Seu Nome / Como a família te conhece:</label>
+            <input type="text" id="profile-member-name" placeholder="Ex: João, Esposa, Filho, Filha..." class="market-input" maxlength="30">
+            <small class="field-hint">Aparecerá nas compras que você registrar no carrinho.</small>
+          </div>
+
+          <div class="form-group">
+            <label for="profile-house-code">Código da Casa Compartilhada:</label>
+            <div class="house-code-input-group">
+              <input type="text" id="profile-house-code" placeholder="Ex: CASA-2026" class="market-input code-input" maxlength="25">
+              <button id="btn-generate-house-code" class="btn-secondary-sm" type="button" title="Gerar novo código">🎲 Gerar</button>
+              <button id="btn-copy-house-code" class="btn-secondary-sm" type="button" title="Copiar código">📋 Copiar</button>
+            </div>
+            <small class="field-hint">Compartilhe este código com seus familiares (pai, mãe, filhos, etc.). Todos com o mesmo código somarão suas compras no Histórico da Casa.</small>
+          </div>
+
+          <div class="family-info-card">
+            <div class="info-icon">💡</div>
+            <div class="info-text">
+              <strong>100% Offline no Mercado:</strong> Registre tudo sem internet no supermercado. Quando o celular conectar, as compras sincronizam automaticamente para a nuvem da casa.
+            </div>
+          </div>
+
+          <div id="family-cloud-status" class="cloud-status-card">
+            <span id="cloud-status-badge" class="cloud-status-badge">🔄 Verificando...</span>
+            <span id="cloud-status-text" class="cloud-status-text">Conexão segura offline-first</span>
+          </div>
+
+          <div class="modal-actions-row">
+            <button id="btn-save-family-profile" class="btn-primary-lg" type="button">Salvar Configuração</button>
+          </div>
         </div>
       </div>
     </div>

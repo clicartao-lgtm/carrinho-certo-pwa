@@ -1,6 +1,8 @@
 // js/app.js - Controlador Principal do Carrinho Certo PWA
 import { Storage } from './storage.js';
 import { Scanner } from './scanner.js';
+import { FamilySync } from './family-sync.js';
+import { isFirebaseConfigured } from './firebase-config.js';
 
 class CarrinhoCertoApp {
   constructor() {
@@ -11,10 +13,13 @@ class CarrinhoCertoApp {
     this.priceRawDigits = '';
     this.isRecordingVoice = false;
     this.recognition = null;
+    this.selectedHistoryMonth = null;
+    this.familySyncUnsubscribe = null;
 
     this.initElements();
     this.initVoiceRecognition();
     this.initEventListeners();
+    this.initFamilySync();
     this.loadState();
     this.registerServiceWorker();
   }
@@ -26,6 +31,10 @@ class CarrinhoCertoApp {
     this.elPendingCount = document.getElementById('pending-count');
     this.elCartCount = document.getElementById('cart-count');
     this.elCartSubtotalInline = document.getElementById('cart-subtotal-inline');
+    this.elBtnFamilyBadge = document.getElementById('btn-family-badge');
+    this.elFamilyBadgeText = document.getElementById('family-badge-text');
+    this.elSummaryMonthTitle = document.getElementById('summary-month-title');
+    this.elSummaryUserShare = document.getElementById('summary-user-share');
 
     // Listas
     this.elPendingList = document.getElementById('pending-list');
@@ -78,6 +87,8 @@ class CarrinhoCertoApp {
     this.elDivergenceTip = document.getElementById('divergence-tip');
     this.elCashierAuditList = document.getElementById('cashier-audit-list');
     this.elMarketInputName = document.getElementById('market-input-name');
+    this.elCheckoutMemberName = document.getElementById('checkout-member-name');
+    this.elCheckoutHouseTag = document.getElementById('checkout-house-tag');
     this.elPendingTransferCount = document.getElementById('pending-transfer-count');
     this.elBtnCloseCheckout = document.getElementById('btn-close-checkout-modal');
     this.elBtnConfirmFinish = document.getElementById('btn-confirm-and-finish');
@@ -87,6 +98,34 @@ class CarrinhoCertoApp {
     this.elModalHistoryClose = document.getElementById('modal-history-close');
     this.elBtnHistoryToggle = document.getElementById('btn-history-toggle');
     this.elHistoryContainer = document.getElementById('history-items-container');
+    this.elHistoryHouseSubtitle = document.getElementById('history-house-subtitle');
+    this.elHistoryMonthSelect = document.getElementById('history-month-select');
+    this.elHistoryMonthTotal = document.getElementById('history-month-total');
+    this.elHistoryMonthCount = document.getElementById('history-month-count');
+    this.elHistorySyncIndicator = document.getElementById('history-sync-indicator');
+    this.elFamilyBreakdownList = document.getElementById('family-breakdown-list');
+
+    // Modal Modo Família
+    this.elModalFamily = document.getElementById('modal-family');
+    this.elModalFamilyClose = document.getElementById('modal-family-close');
+    this.elProfileMemberName = document.getElementById('profile-member-name');
+    this.elProfileHouseCode = document.getElementById('profile-house-code');
+    this.elBtnGenerateHouseCode = document.getElementById('btn-generate-house-code');
+    this.elBtnCopyHouseCode = document.getElementById('btn-copy-house-code');
+    this.elBtnSaveFamilyProfile = document.getElementById('btn-save-family-profile');
+    this.elCloudStatusBadge = document.getElementById('cloud-status-badge');
+    this.elCloudStatusText = document.getElementById('cloud-status-text');
+
+    // Toast de Notificação
+    this.elToast = document.getElementById('toast');
+
+    // Scanner
+    Scanner.init({
+      video: this.elCameraVideo,
+      canvas: this.elCameraCanvas,
+      status: this.elOcrStatus
+    });
+  }
 
     // Toast de Notificação
     this.elToast = document.getElementById('toast');
@@ -267,6 +306,46 @@ class CarrinhoCertoApp {
     // Histórico
     this.elBtnHistoryToggle.addEventListener('click', () => this.openHistoryModal());
     this.elModalHistoryClose.addEventListener('click', () => this.closeHistoryModal());
+    if (this.elHistoryMonthSelect) {
+      this.elHistoryMonthSelect.addEventListener('change', (e) => {
+        this.selectedHistoryMonth = e.target.value;
+        this.renderHistoryModal();
+      });
+    }
+
+    // Modo Família & Perfil
+    if (this.elBtnFamilyBadge) {
+      this.elBtnFamilyBadge.addEventListener('click', () => this.openFamilyModal());
+    }
+    if (this.elModalFamilyClose) {
+      this.elModalFamilyClose.addEventListener('click', () => this.closeFamilyModal());
+    }
+    if (this.elBtnGenerateHouseCode) {
+      this.elBtnGenerateHouseCode.addEventListener('click', () => this.generateHouseCode());
+    }
+    if (this.elBtnCopyHouseCode) {
+      this.elBtnCopyHouseCode.addEventListener('click', () => this.copyHouseCode());
+    }
+    if (this.elBtnSaveFamilyProfile) {
+      this.elBtnSaveFamilyProfile.addEventListener('click', () => this.saveFamilyProfile());
+    }
+  }
+
+  // Inicializa a sincronização em tempo real do Modo Família
+  async initFamilySync() {
+    const profile = Storage.getProfile();
+    if (this.familySyncUnsubscribe) {
+      this.familySyncUnsubscribe();
+      this.familySyncUnsubscribe = null;
+    }
+
+    this.familySyncUnsubscribe = await FamilySync.listenToHouse(profile.houseCode, (cloudPurchases) => {
+      Storage.mergeCloudHistory(cloudPurchases);
+      this.render();
+      if (this.elModalHistory && !this.elModalHistory.classList.contains('hidden')) {
+        this.renderHistoryModal();
+      }
+    });
   }
 
   // Interpretação de texto/voz: listas separadas por vírgula / 'e', com quantidades
@@ -517,6 +596,14 @@ class CarrinhoCertoApp {
       this.elCashierInputTotal.value = shelfTotal.toFixed(2).replace('.', ',');
     }
 
+    const profile = Storage.getProfile();
+    if (this.elCheckoutMemberName) {
+      this.elCheckoutMemberName.value = profile.memberName || 'Eu';
+    }
+    if (this.elCheckoutHouseTag) {
+      this.elCheckoutHouseTag.textContent = `🏠 ${profile.houseCode}`;
+    }
+
     if (this.elPendingTransferCount) {
       this.elPendingTransferCount.textContent = this.pendingItems.length;
     }
@@ -627,6 +714,9 @@ class CarrinhoCertoApp {
     const shelfTotal = this.getShelfSubtotal();
     const cashierVal = Scanner.parseBRLToFloat(this.elCashierInputTotal.value);
     const marketName = (this.elMarketInputName && this.elMarketInputName.value.trim()) || 'Supermercado';
+    const profile = Storage.getProfile();
+    const memberName = (this.elCheckoutMemberName && this.elCheckoutMemberName.value.trim()) || profile.memberName || 'Eu';
+    const houseCode = profile.houseCode;
 
     const countLeftover = this.pendingItems.length;
 
@@ -635,7 +725,9 @@ class CarrinhoCertoApp {
       cashierTotal: cashierVal,
       shelfTotal: shelfTotal,
       items: this.cartItems,
-      leftoverPending: this.pendingItems // Salva itens não comprados como pendentes da próxima vez
+      leftoverPending: this.pendingItems,
+      memberName: memberName,
+      houseCode: houseCode
     });
 
     if (this.elMarketInputName) this.elMarketInputName.value = '';
@@ -645,77 +737,160 @@ class CarrinhoCertoApp {
     this.loadState();
 
     if (countLeftover > 0) {
-      this.showToast(`Compra finalizada! ${countLeftover} itens não comprados foram salvos para a próxima.`);
+      this.showToast(`Compra salva para a ${houseCode}! ${countLeftover} itens pendentes guardados para a próxima.`);
     } else {
-      this.showToast('Compra finalizada com sucesso! Todos os itens foram comprados.');
+      this.showToast(`Compra de ${memberName} finalizada e somada à ${houseCode}!`);
     }
   }
 
-  // Modal Histórico
+  // Modal Histórico da Casa
   openHistoryModal() {
-    const history = Storage.getHistory();
-    this.elHistoryContainer.innerHTML = '';
+    this.renderHistoryModal();
+    this.elModalHistory.classList.remove('hidden');
+  }
 
-    if (history.length === 0) {
-      this.elHistoryContainer.innerHTML = '<div class="empty-state">Nenhuma compra anterior registrada. Ao encerrar sua primeira compra, ela aparecerá aqui!</div>';
-    } else {
-      history.forEach(p => {
-        const dateStr = new Date(p.date).toLocaleDateString('pt-BR', {
-          day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+  renderHistoryModal() {
+    const profile = Storage.getProfile();
+    const availableMonths = Storage.getAvailableMonths();
+
+    // Atualiza opções do select de meses
+    if (this.elHistoryMonthSelect) {
+      const currentVal = this.selectedHistoryMonth || availableMonths[0];
+      this.elHistoryMonthSelect.innerHTML = availableMonths.map(m => {
+        return `<option value="${m}" ${m === currentVal ? 'selected' : ''}>${Storage.formatMonthLabel(m)}</option>`;
+      }).join('');
+      this.selectedHistoryMonth = this.elHistoryMonthSelect.value || availableMonths[0];
+    }
+
+    const stats = Storage.getMonthlyHouseStats(this.selectedHistoryMonth);
+
+    // Atualiza cabeçalho e destaques
+    if (this.elHistoryHouseSubtitle) {
+      this.elHistoryHouseSubtitle.textContent = `Casa: ${profile.houseCode} • ${stats.members.length} participante(s)`;
+    }
+    if (this.elHistoryMonthTotal) {
+      this.elHistoryMonthTotal.textContent = `R$ ${stats.totalHouse.toFixed(2).replace('.', ',')}`;
+    }
+    if (this.elHistoryMonthCount) {
+      this.elHistoryMonthCount.textContent = `${stats.purchasesCount} compra${stats.purchasesCount === 1 ? '' : 's'}`;
+    }
+    if (this.elHistorySyncIndicator) {
+      if (isFirebaseConfigured() && navigator.onLine) {
+        this.elHistorySyncIndicator.textContent = '🟢 Nuvem Ativa';
+        this.elHistorySyncIndicator.className = 'sync-status-pill online';
+      } else {
+        const pending = FamilySync.getPendingCount();
+        this.elHistorySyncIndicator.textContent = pending > 0 ? `🟡 ${pending} pendente(s)` : '🟡 Offline Seguro';
+        this.elHistorySyncIndicator.className = 'sync-status-pill offline';
+      }
+    }
+
+    // Renderiza divisão por membro
+    if (this.elFamilyBreakdownList) {
+      this.elFamilyBreakdownList.innerHTML = '';
+      if (stats.members.length === 0) {
+        this.elFamilyBreakdownList.innerHTML = '<div class="empty-state-sm">Nenhum gasto registrado neste mês ainda.</div>';
+      } else {
+        stats.members.forEach(m => {
+          const isUser = m.name.toLowerCase() === profile.memberName.toLowerCase();
+          const card = document.createElement('div');
+          card.className = `family-member-card ${isUser ? 'current-user' : ''}`;
+          card.innerHTML = `
+            <div class="fmc-top">
+              <div class="fmc-identity">
+                <span class="fmc-avatar">👤</span>
+                <strong>${m.name}</strong>
+                ${isUser ? '<span class="you-tag">(Você)</span>' : ''}
+              </div>
+              <div class="fmc-val-group">
+                <span class="fmc-amount">R$ ${m.total.toFixed(2).replace('.', ',')}</span>
+                <span class="fmc-pct">${m.percentage}%</span>
+              </div>
+            </div>
+            <div class="fmc-bar-track">
+              <div class="fmc-bar-fill" style="width: ${Math.min(100, Math.max(4, m.percentage))}%;"></div>
+            </div>
+            <div class="fmc-footer">
+              <span>${m.count} compra${m.count === 1 ? '' : 's'} no mês</span>
+            </div>
+          `;
+          this.elFamilyBreakdownList.appendChild(card);
         });
+      }
+    }
+
+    // Renderiza Linha do Tempo Unificada
+    this.elHistoryContainer.innerHTML = '';
+    if (!stats.purchases || stats.purchases.length === 0) {
+      this.elHistoryContainer.innerHTML = '<div class="empty-state">Nenhuma compra registrada para este mês.</div>';
+    } else {
+      stats.purchases.forEach(p => {
+        const dateObj = new Date(p.dataISO || p.date);
+        const dateStr = !isNaN(dateObj) ? dateObj.toLocaleDateString('pt-BR', {
+          day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        }) : 'Data recente';
         const marketLabel = p.market || 'Supermercado';
+        const memberName = p.membroNome || 'Familiar';
+        const isMe = memberName.toLowerCase() === profile.memberName.toLowerCase();
         const card = document.createElement('div');
         card.className = 'history-card';
 
-        const itemsHtml = p.items.map(it => `
+        const itemsList = p.itens || p.items || [];
+        const itemsHtml = itemsList.map(it => `
           <div class="history-item-row">
             <span>${it.name} <small>(${it.qty} ${it.unit || 'un'})</small></span>
             <span>R$ ${(it.subtotal || (it.price * it.qty)).toFixed(2).replace('.', ',')}</span>
           </div>
         `).join('');
 
+        const paid = p.paidTotal !== undefined ? p.paidTotal : (p.totalCaixa !== undefined ? p.totalCaixa : p.shelfTotal || 0);
+        const diff = p.difference !== undefined ? p.difference : 0;
+
         card.innerHTML = `
           <div class="history-card-header">
             <div>
-              <span class="history-market-badge">${marketLabel}</span>
+              <div class="history-badge-row">
+                <span class="history-member-badge ${isMe ? 'is-me' : ''}">👤 ${memberName}</span>
+                <span class="history-market-badge">${marketLabel}</span>
+              </div>
               <span class="history-date">📅 ${dateStr}</span>
             </div>
             <div class="history-card-right">
-              <span class="history-total">R$ ${(p.paidTotal || p.shelfTotal).toFixed(2).replace('.', ',')}</span>
+              <span class="history-total">R$ ${paid.toFixed(2).replace('.', ',')}</span>
               <button class="btn-history-del" title="Excluir este registro" data-id="${p.id}">&times;</button>
             </div>
           </div>
           <div class="history-details">
             <details class="history-accordion">
-              <summary>${p.items.length} itens registrados (toque para ver)</summary>
+              <summary>${itemsList.length} itens registrados (toque para ver)</summary>
               <div class="history-items-breakdown">
                 ${itemsHtml}
               </div>
             </details>
-            ${p.difference > 0 ? `<div class="history-diff-alert">⚠️ Pagou +R$ ${p.difference.toFixed(2).replace('.', ',')} acima da gôndola</div>` : ''}
-            ${p.difference < 0 ? `<div class="history-diff-bonus">🎉 Economizou R$ ${Math.abs(p.difference).toFixed(2).replace('.', ',')} em promoções</div>` : ''}
+            ${diff > 0 ? `<div class="history-diff-alert">⚠️ Pagou +R$ ${diff.toFixed(2).replace('.', ',')} acima da gôndola</div>` : ''}
+            ${diff < 0 ? `<div class="history-diff-bonus">🎉 Economizou R$ ${Math.abs(diff).toFixed(2).replace('.', ',')} em promoções</div>` : ''}
           </div>
           <button class="btn-repeat-shopping" data-id="${p.id}">
-            🔄 Repetir Itens Desta Compra (${p.items.length} itens)
+            🔄 Repetir Itens Desta Compra (${itemsList.length} itens)
           </button>
         `;
 
         // Botão Repetir Compra
         card.querySelector('.btn-repeat-shopping').addEventListener('click', () => {
-          if (confirm(`Deseja carregar os ${p.items.length} itens desta compra como pendentes para uma nova visita?`)) {
+          if (confirm(`Deseja carregar os ${itemsList.length} itens desta compra como pendentes para uma nova visita?`)) {
             Storage.repeatPurchase(p.id);
             this.loadState();
             this.closeHistoryModal();
-            this.showToast(`${p.items.length} itens carregados na lista de pendentes!`);
+            this.showToast(`${itemsList.length} itens carregados na lista de pendentes!`);
           }
         });
 
         // Botão Excluir Compra
         card.querySelector('.btn-history-del').addEventListener('click', (e) => {
           e.stopPropagation();
-          if (confirm('Deseja realmente excluir este registro do histórico?')) {
+          if (confirm('Deseja realmente excluir este registro do histórico local?')) {
             Storage.deletePurchase(p.id);
-            this.openHistoryModal();
+            this.renderHistoryModal();
             this.loadState();
             this.showToast('Registro de compra excluído.');
           }
@@ -724,12 +899,76 @@ class CarrinhoCertoApp {
         this.elHistoryContainer.appendChild(card);
       });
     }
-
-    this.elModalHistory.classList.remove('hidden');
   }
 
   closeHistoryModal() {
     this.elModalHistory.classList.add('hidden');
+  }
+
+  // --- MÉTODOS DO MODAL MODO FAMÍLIA ---
+  openFamilyModal() {
+    const profile = Storage.getProfile();
+    if (this.elProfileMemberName) this.elProfileMemberName.value = profile.memberName;
+    if (this.elProfileHouseCode) this.elProfileHouseCode.value = profile.houseCode;
+
+    if (this.elCloudStatusBadge && this.elCloudStatusText) {
+      if (isFirebaseConfigured()) {
+        this.elCloudStatusBadge.textContent = '🟢 Nuvem Firebase Ativa';
+        this.elCloudStatusBadge.className = 'cloud-status-badge online';
+        this.elCloudStatusText.textContent = 'Sincronização em tempo real habilitada entre os celulares da família.';
+      } else {
+        const pending = FamilySync.getPendingCount();
+        this.elCloudStatusBadge.textContent = '🟡 Modo Local Seguro (Offline)';
+        this.elCloudStatusBadge.className = 'cloud-status-badge offline';
+        this.elCloudStatusText.textContent = pending > 0 
+          ? `${pending} compra(s) salvas localmente prontas para envio assim que o Firebase for configurado.`
+          : 'Compras salvas localmente. Para somar em tempo real entre celulares, insira as chaves gratuitas em js/firebase-config.js.';
+      }
+    }
+
+    if (this.elModalFamily) this.elModalFamily.classList.remove('hidden');
+  }
+
+  closeFamilyModal() {
+    if (this.elModalFamily) this.elModalFamily.classList.add('hidden');
+  }
+
+  generateHouseCode() {
+    const rand = Math.floor(1000 + Math.random() * 9000);
+    const newCode = `CASA-${rand}`;
+    if (this.elProfileHouseCode) this.elProfileHouseCode.value = newCode;
+    this.showToast(`Novo código gerado: ${newCode}`);
+  }
+
+  async copyHouseCode() {
+    const code = this.elProfileHouseCode ? this.elProfileHouseCode.value.trim() : '';
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      this.showToast(`Código ${code} copiado! Envie no WhatsApp da família.`);
+    } catch (e) {
+      prompt('Copie o código da casa:', code);
+    }
+  }
+
+  saveFamilyProfile() {
+    const name = this.elProfileMemberName ? this.elProfileMemberName.value.trim() : '';
+    const code = this.elProfileHouseCode ? this.elProfileHouseCode.value.trim() : '';
+
+    if (!name) {
+      alert('Por favor, informe seu nome ou como você é conhecido na casa.');
+      return;
+    }
+    if (!code) {
+      alert('Por favor, informe ou gere um código para a casa.');
+      return;
+    }
+
+    const saved = Storage.saveProfile({ memberName: name, houseCode: code });
+    this.closeFamilyModal();
+    this.initFamilySync();
+    this.render();
+    this.showToast(`Perfil atualizado: ${saved.memberName} na ${saved.houseCode}`);
   }
 
   saveAndRender() {
@@ -745,12 +984,29 @@ class CarrinhoCertoApp {
   }
 
   render() {
-    // Subtotais
+    // Perfil e Modo Família
+    const profile = Storage.getProfile();
+    if (this.elFamilyBadgeText) {
+      this.elFamilyBadgeText.textContent = `${profile.houseCode} (${profile.memberName})`;
+    }
+
+    // Subtotais da compra atual
     const shelfSubtotal = this.getShelfSubtotal();
     const formattedSub = `R$ ${shelfSubtotal.toFixed(2).replace('.', ',')}`;
     this.elLiveSubtotal.textContent = formattedSub;
     this.elCartSubtotalInline.textContent = formattedSub;
-    this.elMonthlySpent.textContent = `R$ ${Storage.getMonthlySpent().toFixed(2).replace('.', ',')}`;
+
+    // Resumo mensal consolidado da casa
+    const stats = Storage.getMonthlyHouseStats();
+    if (this.elMonthlySpent) {
+      this.elMonthlySpent.textContent = `R$ ${stats.totalHouse.toFixed(2).replace('.', ',')}`;
+    }
+    if (this.elSummaryUserShare) {
+      this.elSummaryUserShare.textContent = `Você: R$ ${stats.totalUser.toFixed(2).replace('.', ',')}`;
+    }
+    if (this.elSummaryMonthTitle) {
+      this.elSummaryMonthTitle.textContent = `Gasto da Casa (${stats.mesLabel})`;
+    }
 
     this.elPendingCount.textContent = this.pendingItems.length;
     this.elCartCount.textContent = this.cartItems.length;

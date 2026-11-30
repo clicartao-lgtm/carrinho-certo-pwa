@@ -1,5 +1,5 @@
-// Service Worker para Carrinho Certo PWA - Offline First
-const CACHE_NAME = 'carrinho-certo-v1';
+// Service Worker para Carrinho Certo PWA - Offline First (Versão 4: Modo Família)
+const CACHE_NAME = 'carrinho-certo-v4';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -7,6 +7,8 @@ const ASSETS_TO_CACHE = [
   './js/app.js',
   './js/storage.js',
   './js/scanner.js',
+  './js/firebase-config.js',
+  './js/family-sync.js',
   './manifest.json',
   './assets/icons/icon.svg',
   './assets/icons/icon-192.png',
@@ -27,6 +29,7 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         keys.map((key) => {
           if (key !== CACHE_NAME) {
+            console.log('Removendo cache antigo do PWA:', key);
             return caches.delete(key);
           }
         })
@@ -38,6 +41,31 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   // Ignora requisições não-GET
   if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+
+  // Deixa requisições do backend do Firestore passarem direto (o SDK do Firestore gerencia seu próprio IndexedDB offline)
+  if (url.hostname.includes('googleapis.com') || url.hostname.includes('firebaseio.com')) {
+    // Se for os scripts do CDN gstatic, podemos cachear para permitir import offline
+    if (url.hostname.includes('gstatic.com') && url.pathname.includes('/firebasejs/')) {
+      event.respondWith(
+        caches.match(event.request).then((cached) => {
+          if (cached) return cached;
+          return fetch(event.request).then((res) => {
+            if (res && res.status === 200) {
+              const clone = res.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+            }
+            return res;
+          }).catch(() => cached);
+        })
+      );
+      return;
+    }
+
+    // Outras chamadas do Google APIs / Firestore não passam pelo cache do Service Worker
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {

@@ -1,10 +1,17 @@
 # Carrinho Certo (PWA) 🛒✨
 
-> **Aplicativo web progressivo (PWA), offline-first e ultra-leve para acompanhamento de compras de supermercado com uma mão, registro rápido de preços por OCR ao vivo ou teclado numérico (sem salvar fotos) e conferência imediata de divergências no caixa antes do pagamento.**
+> **Aplicativo web progressivo (PWA), offline-first e ultra-leve para acompanhamento de compras de supermercado com uma mão, registro rápido de preços por OCR ao vivo ou teclado numérico (sem salvar fotos), conferência imediata de divergências no caixa e Modo Família com contabilidade compartilhada da casa.**
 
 ---
 
-## 💡 Principais Funcionalidades (V1)
+## 💡 Principais Funcionalidades
+
+- 🏠 **Modo Família (Contabilidade Compartilhada da Casa):**
+  - **Identificação Zero Burocracia:** Sem senhas ou cadastros longos. Apenas o nome do membro (ex.: *João, Esposa, Filho, Filha*) e o código da casa compartilhado (ex.: `CASA-2026`).
+  - **Histórico Mensal Consolidado:** Todas as compras finalizadas pelos celulares da família são somadas automaticamente no mês.
+  - **Divisão de Gastos por Pessoa:** Visualização clara de quem gastou quanto no mês com porcentagem e barras comparativas.
+  - **Linha do Tempo Unificada:** Histórico cronológico das idas ao mercado de todos os familiares com atualização em tempo real (`onSnapshot`).
+  - **Arquitetura 100% Offline-First:** Toda a experiência no corredor do mercado funciona sem internet. Ao reconectar, a fila local sincroniza automaticamente com o Firebase Firestore.
 - 🛒 **Uso Ágil com Uma Mão:** Interface pensada para a correria dos corredores de mercado.
 - 🎙️ **Lista Inteligente:** Adição por texto ou ditado por voz nativo (`Web Speech API`), aceitando listas completas separadas por vírgula ou "e" com quantidades automáticas.
 - 📌 **Falta Pegar (Pendentes) Sempre Visível:** Lista organizada para nunca perder de vista o que ainda falta comprar.
@@ -22,21 +29,48 @@
 ## 📁 Estrutura de Arquivos
 ```text
 carrinho-certo-pwa/
-├── index.html              # Interface mobile-first do PWA
+├── index.html              # Interface mobile-first do PWA com Modo Família
 ├── manifest.json           # Manifesto PWA para instalação no celular
-├── service-worker.js       # Cache offline-first e suporte PWA
+├── service-worker.js       # Cache offline-first (v4) e suporte a CDN
 ├── css/
-│   └── styles.css          # Estilos modernos, responsivos e acessíveis
+│   └── styles.css          # Estilos modernos, responsivos, acessíveis e Modo Família
 ├── js/
 │   ├── app.js              # Controlador principal da interface e fluxos
-│   ├── storage.js          # Persistência de dados offline e regras de negócio
-│   └── scanner.js          # Captura por câmera em memória e teclado numérico
+│   ├── storage.js          # Persistência de dados offline e regras de contabilidade
+│   ├── scanner.js          # Captura por câmera em memória e teclado numérico
+│   ├── family-sync.js      # Sincronização em tempo real Firestore e fila offline
+│   └── firebase-config.js  # Credenciais e configuração do Firebase Firestore
 ├── assets/
 │   └── icons/              # Ícones PWA para telas de início e splash
 ├── docs/
 │   └── ROADMAP.md          # Cronograma detalhado V1 e planos para V2
 └── README.md
 ```
+
+---
+
+## 🏠 Como Ativar a Sincronização em Nuvem do Modo Família (Firebase Grátis)
+
+O app funciona perfeitamente **100% offline** de fábrica mesmo sem configurar o Firebase (todas as compras ficam guardadas no celular e são enfileiradas).
+
+Para somar as compras entre os celulares de familiares em tempo real:
+
+1. Acesse o console gratuito do Firebase: [console.firebase.google.com](https://console.firebase.google.com/).
+2. Clique em **"Adicionar projeto"** (ex.: `carrinho-certo-familia`).
+3. No menu lateral, acesse **Criação > Firestore Database** e clique em **Criar banco de dados** (modo de teste ou com leitura/escrita na coleção `casas`).
+4. Na página inicial do projeto no Firebase, clique no ícone **Web (`</>`)** para registrar a aplicação web.
+5. Copie o objeto `firebaseConfig` exibido e cole no arquivo `js/firebase-config.js`:
+   ```javascript
+   export const firebaseConfig = {
+     apiKey: "AIzaSy...",
+     authDomain: "seu-projeto.firebaseapp.com",
+     projectId: "seu-projeto",
+     storageBucket: "seu-projeto.appspot.com",
+     messagingSenderId: "...",
+     appId: "..."
+   };
+   ```
+6. Pronto! Agora qualquer familiar que abrir o app no celular com o mesmo **Código da Casa** (ex.: `CASA-2026`) terá suas compras sincronizadas instantaneamente na nuvem e somadas no painel da casa.
 
 ---
 
@@ -58,13 +92,7 @@ O projeto já conta com um servidor HTTP nativo do Windows embutido:
 
 ## 🌐 Como Conectar e Subir no seu GitHub (Passo a Passo)
 
-### 1. Crie o repositório no GitHub
-1. Acesse [github.com/new](https://github.com/new).
-2. Dê o nome de `carrinho-certo-pwa`.
-3. Deixe o repositório **Público** (ou Privado) e **não** marque "Add a README file" (pois o projeto já tem).
-4. Clique em **Create repository**.
-
-### 2. Conecte o repositório local ao seu GitHub
+### 1. Conecte o repositório local ao seu GitHub
 Abra o terminal PowerShell ou Prompt de Comando na pasta `C:\Users\pc\carrinho-certo-pwa` e execute:
 
 ```powershell

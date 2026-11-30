@@ -1286,3 +1286,422 @@ body {
   background: var(--primary);
   color: #0f172a;
 }
+
+/* ==========================================================================
+   MODO FAMÍLIA & CONTABILIDADE COMPARTILHADA DA CASA
+   ========================================================================== */
+
+/* Cabeçalho Superior - Badge da Família */
+.brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.family-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(59, 130, 246, 0.15);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  color: #60a5fa;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  max-width: 170px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.family-badge:hover, .family-badge:active {
+  background: rgba(59, 130, 246, 0.25);
+  border-color: #60a5fa;
+}
+
+/* Card Resumo Mensal */
+.summary-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.user-share-pill {
+  font-size: 0.7rem;
+  color: #60a5fa;
+  background: rgba(59, 130, 246, 0.12);
+  padding: 1px 6px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+/* Modal Checkout - Membro e Casa */
+.family-member-row {
+  margin-top: 6px;
+}
+
+.member-input-badge-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.member-input {
+  flex: 1;
+}
+
+.checkout-house-tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #60a5fa;
+  background: rgba(59, 130, 246, 0.15);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+/* Modal Histórico - Contabilidade da Casa */
+.history-controls-card {
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.month-selector-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.month-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.month-select {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
+  font-weight: 700;
+  outline: none;
+  cursor: pointer;
+}
+
+.history-highlight-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+}
+
+.highlight-caption {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.highlight-val-lg {
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: var(--primary);
+  letter-spacing: -0.5px;
+}
+
+.highlight-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.badge-count {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.sync-status-pill {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 8px;
+}
+
+.sync-status-pill.online {
+  background: rgba(16, 185, 129, 0.2);
+  color: var(--primary);
+}
+
+.sync-status-pill.offline {
+  background: rgba(245, 158, 11, 0.2);
+  color: var(--warning);
+}
+
+/* Divisão por Familiar */
+.family-section-card {
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 14px;
+}
+
+.family-section-header {
+  margin-bottom: 10px;
+}
+
+.family-section-header h4 {
+  font-size: 0.85rem;
+  color: var(--text-main);
+  font-weight: 700;
+}
+
+.family-section-header small {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.family-breakdown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.family-member-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.family-member-card.current-user {
+  border-color: rgba(96, 165, 250, 0.5);
+  background: rgba(59, 130, 246, 0.08);
+}
+
+.fmc-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.fmc-identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: var(--text-main);
+}
+
+.fmc-avatar {
+  font-size: 0.9rem;
+}
+
+.you-tag {
+  font-size: 0.68rem;
+  color: #60a5fa;
+  font-weight: 700;
+}
+
+.fmc-val-group {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.fmc-amount {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.fmc-pct {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.fmc-bar-track {
+  width: 100%;
+  height: 6px;
+  background: var(--bg-elevated);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.fmc-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #3b82f6 0%, #10b981 100%);
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.fmc-footer {
+  display: flex;
+  justify-content: flex-end;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+/* Linha do Tempo Unificada */
+.timeline-header {
+  margin: 10px 0 8px 2px;
+}
+
+.timeline-header h4 {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.timeline-header small {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.history-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+
+.history-member-badge {
+  display: inline-block;
+  background: rgba(59, 130, 246, 0.18);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  color: #60a5fa;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.history-member-badge.is-me {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: var(--primary);
+}
+
+/* Modal de Configuração do Modo Família */
+.family-sheet {
+  max-height: 85vh;
+}
+
+.family-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.house-code-input-group {
+  display: flex;
+  gap: 6px;
+}
+
+.code-input {
+  font-family: monospace;
+  font-size: 1.05rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.field-hint {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.family-info-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(59, 130, 246, 0.25);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+}
+
+.family-info-card .info-icon {
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.family-info-card .info-text {
+  font-size: 0.75rem;
+  color: #93c5fd;
+  line-height: 1.35;
+}
+
+.cloud-status-card {
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cloud-status-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.cloud-status-badge.online {
+  color: var(--primary);
+}
+
+.cloud-status-badge.offline {
+  color: var(--warning);
+}
+
+.cloud-status-text {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.empty-state-sm {
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  padding: 12px;
+}
