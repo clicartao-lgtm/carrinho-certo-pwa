@@ -106,32 +106,60 @@
 
     <!-- Barra de Ações Fixa no Rodapé (Uso com uma mão) -->
     <footer class="bottom-actions">
-      <button id="btn-check-cashier" class="btn-action btn-checkout">
+      <button id="btn-check-cashier" class="btn-action btn-checkout" type="button">
         <span class="btn-icon-lg">🔍</span>
         <span class="btn-text-wrap">
-          <strong>Conferir no Caixa</strong>
-          <small>Auditar divergências</small>
+          <strong>Conferir</strong>
+          <small>Caixa</small>
         </span>
       </button>
-      <button id="btn-finish-shopping" class="btn-action btn-finish">
+
+      <!-- BOTÃO PRINCIPAL DE CÂMERA DIRETA (DESTAQUE PARA O POLEGAR) -->
+      <button id="btn-open-camera-direct" class="btn-action btn-camera-main" type="button" aria-label="Escanear Etiqueta de Gôndola">
+        <span class="btn-icon-lg camera-icon-highlight">📷</span>
+        <span class="btn-text-wrap">
+          <strong>Bipar Gôndola</strong>
+          <small>Nome + Preço</small>
+        </span>
+      </button>
+
+      <button id="btn-finish-shopping" class="btn-action btn-finish" type="button">
         <span class="btn-icon-lg">✅</span>
         <span class="btn-text-wrap">
-          <strong>Encerrar Compra</strong>
-          <small>Salvar e transferir pendentes</small>
+          <strong>Encerrar</strong>
+          <small>Salvar</small>
         </span>
       </button>
     </footer>
 
-    <!-- MODAL 1: Registro Rápido de Preço (Teclado Numérico + Mira OCR ao Vivo) -->
+    <!-- MODAL 1: Registro Rápido de Preço e Nome (Teclado Numérico + Mira OCR ao Vivo) -->
     <div id="modal-price" class="modal-backdrop hidden" role="dialog" aria-modal="true">
       <div class="modal-sheet">
         <div class="modal-handle"></div>
         <div class="modal-header">
-          <div>
-            <h3 id="modal-item-name">Registrar Preço</h3>
-            <span id="modal-item-subtitle" class="modal-subtitle">Quantidade padrão: 1x</span>
+          <div class="modal-header-text">
+            <h3 id="modal-item-name">Registrar Item</h3>
+            <span id="modal-item-subtitle" class="modal-subtitle">Confirme o produto e valor</span>
           </div>
           <button id="modal-price-close" class="btn-close" aria-label="Fechar">&times;</button>
+        </div>
+
+        <!-- Campo editável do nome do produto (preenchido por OCR ou toque na lista) -->
+        <div class="product-name-row">
+          <label for="modal-product-name-input" class="product-name-label">Produto / Etiqueta:</label>
+          <input 
+            type="text" 
+            id="modal-product-name-input" 
+            class="product-name-input" 
+            placeholder="Ex: Queijo Mussarela Fatiado 200g..." 
+            autocomplete="off"
+            autocorrect="off"
+          >
+        </div>
+
+        <!-- Motor de Vinculação em 3 Níveis (Feedback da Lista de Pendentes) -->
+        <div id="matching-status-container" class="matching-status-container hidden">
+          <!-- Renderizado via JS: Nível 1 (badge verde), Nível 2 (chips 1 toque), Nível 3 (avulso) -->
         </div>
 
         <!-- Abas: Teclado Numérico Rápido / Câmera Mira OCR -->
@@ -178,8 +206,8 @@
             <button class="num-key key-back" data-val="DEL">⌫</button>
           </div>
           <div class="modal-actions-row">
-            <button id="btn-substitute-item" class="btn-secondary" type="button">Substituir Outro Item</button>
-            <button id="btn-confirm-price" class="btn-primary-lg" type="button">Adicionar ao Carrinho</button>
+            <button id="btn-confirm-price" class="btn-primary-lg" type="button">✓ Adicionar ao Carrinho</button>
+            <button id="btn-confirm-and-scan-next" class="btn-scan-next" type="button" title="Adiciona e abre câmera para o próximo">📷 Bipar Próximo</button>
           </div>
         </div>
 
@@ -189,14 +217,20 @@
             <video id="camera-video" playsinline autoplay muted></video>
             <canvas id="camera-canvas" class="hidden"></canvas>
             <div class="aim-overlay">
-              <div class="aim-reticle">
-                <span class="aim-hint">Alinhe a etiqueta de preço nesta mira</span>
+              <div class="aim-reticle label-reticle">
+                <div class="aim-label-zone">
+                  <span class="aim-zone-tag">Nome / Produto</span>
+                </div>
+                <div class="aim-reticle-divider"></div>
+                <div class="aim-price-zone">
+                  <span class="aim-zone-tag">R$ Preço</span>
+                </div>
               </div>
             </div>
             <div id="ocr-status" class="ocr-status-pill">Aguardando câmera...</div>
           </div>
           <div class="camera-controls">
-            <button id="btn-capture-ocr" class="btn-primary-lg">⚡ Ler Preço Agora</button>
+            <button id="btn-capture-ocr" class="btn-primary-lg">⚡ Ler Nome + Preço</button>
             <button id="btn-cancel-camera" class="btn-secondary">Voltar ao Teclado</button>
           </div>
           <p class="privacy-note">🔒 Zero fotos salvas: o quadro é processado na memória e descartado instantaneamente.</p>

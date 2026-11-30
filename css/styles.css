@@ -1705,3 +1705,153 @@ body {
   color: var(--text-muted);
   padding: 12px;
 }
+/* === NOVOS ESTILOS: Câmera Direta, Motor de Vinculação e Reticle Duplo === */
+
+/* Botão Principal de Câmera Direta no Rodapé */
+.btn-camera-main {
+  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
+  border: 2px solid #60a5fa;
+  flex: 1.4;
+  position: relative;
+}
+.btn-camera-main:active { background: #1e40af; }
+.camera-icon-highlight { font-size: 2rem !important; }
+
+/* Campo de Nome do Produto no Modal (preenchido por OCR ou digitado) */
+.product-name-row {
+  margin: 6px 0 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.product-name-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.product-name-input {
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-main);
+  font-size: 0.88rem;
+  padding: 8px 10px;
+  width: 100%;
+  font-weight: 600;
+  box-sizing: border-box;
+}
+.product-name-input:focus { border-color: var(--primary); outline: none; }
+
+/* Container de Status do Motor de Vinculação */
+.matching-status-container {
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+}
+
+/* Nível 1: Badge de match automático */
+.match-auto-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  color: var(--primary);
+}
+.match-ignore-btn {
+  background: none;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  padding: 2px 8px;
+  border-radius: 10px;
+  cursor: pointer;
+  margin-left: auto;
+}
+
+/* Nível 2: Chips de candidatos */
+.match-candidates-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.match-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.match-candidate-chip {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  font-size: 0.75rem;
+  padding: 4px 10px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.match-candidate-chip.selected,
+.match-candidate-chip:active {
+  background: var(--primary);
+  color: #0f172a;
+  border-color: var(--primary);
+}
+.match-none-chip { color: var(--text-muted); }
+
+/* Botão "Bipar Próximo" */
+.btn-scan-next {
+  background: rgba(37, 99, 235, 0.2);
+  border: 1px solid #60a5fa;
+  color: #60a5fa;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-scan-next:active { background: #2563eb; color: #fff; }
+
+/* Reticle duplo: zona de Nome/Produto + zona de Preço */
+.label-reticle {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 86%;
+  max-width: 320px;
+}
+.aim-label-zone {
+  flex: 1.2;
+  border: 2px dashed rgba(16,185,129,0.6);
+  border-bottom: 1px dashed rgba(16,185,129,0.4);
+  border-radius: 8px 8px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+}
+.aim-reticle-divider {
+  height: 1px;
+  background: rgba(16,185,129,0.4);
+}
+.aim-price-zone {
+  flex: 1;
+  border: 2px dashed rgba(16,185,129,0.6);
+  border-top: 1px dashed rgba(16,185,129,0.4);
+  border-radius: 0 0 8px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+}
+.aim-zone-tag {
+  font-size: 0.65rem;
+  color: rgba(16,185,129,0.9);
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}

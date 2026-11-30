@@ -1,6 +1,7 @@
 // js/app.js - Controlador Principal do Carrinho Certo PWA
 import { Storage } from './storage.js';
 import { Scanner } from './scanner.js';
+import { Matcher } from './matcher.js';
 import { FamilySync } from './family-sync.js';
 import { isFirebaseConfigured } from './firebase-config.js';
 
@@ -8,7 +9,8 @@ class CarrinhoCertoApp {
   constructor() {
     this.pendingItems = [];
     this.cartItems = [];
-    this.activeItemForPrice = null; // Item sendo precificado no modal
+    this.activeItemForPrice = null; // Item sendo precificado no modal (quando vindo da lista)
+    this.selectedPendingMatch = null; // Item da lista vinculado no motor de 3 níveis
     this.isEditingCartItem = false; // Indica se está editando item já no carrinho
     this.priceRawDigits = '';
     this.isRecordingVoice = false;
@@ -47,10 +49,15 @@ class CarrinhoCertoApp {
     this.elBtnQuickRandom = document.getElementById('btn-quick-add-random');
     this.elBtnDemoList = document.getElementById('btn-demo-list');
 
+    // Botão Principal de Câmera Direta no Rodapé
+    this.elBtnOpenCameraDirect = document.getElementById('btn-open-camera-direct');
+
     // Modais
     this.elModalPrice = document.getElementById('modal-price');
     this.elModalPriceClose = document.getElementById('modal-price-close');
     this.elModalItemName = document.getElementById('modal-item-name');
+    this.elModalProductNameInput = document.getElementById('modal-product-name-input');
+    this.elMatchingStatusContainer = document.getElementById('matching-status-container');
     this.elRawPriceInput = document.getElementById('raw-price-input');
     this.elItemQtyInput = document.getElementById('item-qty-input');
     this.elModalItemTotalPreview = document.getElementById('modal-item-total-preview');
@@ -58,7 +65,7 @@ class CarrinhoCertoApp {
     this.elBtnQtyPlus = document.getElementById('btn-qty-plus');
     this.elBtnQtyKg = document.getElementById('btn-qty-kg');
     this.elBtnConfirmPrice = document.getElementById('btn-confirm-price');
-    this.elBtnSubstitute = document.getElementById('btn-substitute-item');
+    this.elBtnConfirmAndScanNext = document.getElementById('btn-confirm-and-scan-next');
 
     // Abas de Preço
     this.elTabNumpad = document.getElementById('tab-numpad');
@@ -115,17 +122,6 @@ class CarrinhoCertoApp {
     this.elBtnSaveFamilyProfile = document.getElementById('btn-save-family-profile');
     this.elCloudStatusBadge = document.getElementById('cloud-status-badge');
     this.elCloudStatusText = document.getElementById('cloud-status-text');
-
-    // Toast de Notificação
-    this.elToast = document.getElementById('toast');
-
-    // Scanner
-    Scanner.init({
-      video: this.elCameraVideo,
-      canvas: this.elCameraCanvas,
-      status: this.elOcrStatus
-    });
-  }
 
     // Toast de Notificação
     this.elToast = document.getElementById('toast');
@@ -277,9 +273,16 @@ class CarrinhoCertoApp {
       }
     });
 
+    // Botão Principal de Câmera Direta no Rodapé
+    if (this.elBtnOpenCameraDirect) {
+      this.elBtnOpenCameraDirect.addEventListener('click', () => this.openDirectCamera());
+    }
+
     // Ações do Modal de Preço
     this.elBtnConfirmPrice.addEventListener('click', () => this.confirmItemPrice());
-    this.elBtnSubstitute.addEventListener('click', () => this.promptSubstituteItem());
+    if (this.elBtnConfirmAndScanNext) {
+      this.elBtnConfirmAndScanNext.addEventListener('click', () => this.confirmAndScanNext());
+    }
     this.elModalPriceClose.addEventListener('click', () => this.closePriceModal());
 
     // Troca de Abas no Modal de Preço
@@ -423,10 +426,15 @@ class CarrinhoCertoApp {
   openPriceModal(item, isCartEdit = false) {
     this.activeItemForPrice = item;
     this.isEditingCartItem = isCartEdit;
+    this.selectedPendingMatch = isCartEdit ? null : item; // item da lista = já vinculado
     this.priceRawDigits = isCartEdit && item.price ? Math.round(item.price * 100).toString() : '';
     this.elRawPriceInput.value = Scanner.formatCentsToBRL(this.priceRawDigits);
     this.elItemQtyInput.value = item.qty || 1;
     this.elModalItemName.textContent = item.name;
+    // Preenche o campo de nome editável com o nome do item da lista
+    if (this.elModalProductNameInput) this.elModalProductNameInput.value = item.name;
+    // Oculta o container de matching (não aplicável quando vindo da lista)
+    if (this.elMatchingStatusContainer) this.elMatchingStatusContainer.classList.add('hidden');
     this.elBtnConfirmPrice.textContent = isCartEdit ? 'Atualizar Item' : 'Adicionar ao Carrinho';
 
     // Se tiver preço de referência anterior, mostra como dica
@@ -477,19 +485,38 @@ class CarrinhoCertoApp {
     this.elOcrStatus.textContent = 'Lendo etiqueta em memória...';
     const canvas = Scanner.captureReticleFrame();
     if (canvas) {
-      const extracted = await Scanner.extractPriceFromCanvas(canvas);
-      if (extracted && extracted > 0) {
+      // Leitura simultânea de nome/tipo do produto E preço da etiqueta
+      const extracted = await Scanner.extractLabelAndPriceFromCanvas(canvas);
+      const { name, price } = extracted || {};
+
+      if (price && price > 0) {
         if (this.elAimReticle) this.elAimReticle.classList.add('detected');
-        this.priceRawDigits = Math.round(extracted * 100).toString();
+        this.priceRawDigits = Math.round(price * 100).toString();
         this.elRawPriceInput.value = Scanner.formatCentsToBRL(this.priceRawDigits);
         this.updateItemTotalPreview();
+      }
+
+      if (name) {
+        // Preenche o campo de nome do produto com o que a OCR leu
+        if (this.elModalProductNameInput) this.elModalProductNameInput.value = name;
+        // Roda o motor de vinculação em 3 níveis
+        this.runMatchingEngine(name);
+        this.elOcrStatus.textContent = price && price > 0
+          ? `Lido: "${name}" • R$ ${this.elRawPriceInput.value}`
+          : `Produto lido: "${name}" • Digite o preço`;
+      } else if (price && price > 0) {
         this.elOcrStatus.textContent = `Preço lido: R$ ${this.elRawPriceInput.value}`;
-        setTimeout(() => {
-          if (this.elAimReticle) this.elAimReticle.classList.remove('detected');
-          this.switchPriceTab('numpad');
-        }, 450);
+      } else {
+        this.elOcrStatus.textContent = 'Não foi possível ler nitidamente. Digite no teclado.';
+        setTimeout(() => this.switchPriceTab('numpad'), 1000);
         return;
       }
+
+      setTimeout(() => {
+        if (this.elAimReticle) this.elAimReticle.classList.remove('detected');
+        this.switchPriceTab('numpad');
+      }, 450);
+      return;
     }
     this.elOcrStatus.textContent = 'Não foi possível ler nitidamente. Digite no teclado.';
     setTimeout(() => {
@@ -498,8 +525,6 @@ class CarrinhoCertoApp {
   }
 
   confirmItemPrice() {
-    if (!this.activeItemForPrice) return;
-
     const price = Scanner.parseBRLToFloat(this.elRawPriceInput.value);
     if (price <= 0) {
       alert('Por favor, informe o preço do item.');
@@ -508,39 +533,111 @@ class CarrinhoCertoApp {
 
     const qty = parseFloat(this.elItemQtyInput.value) || 1;
 
-    if (this.isEditingCartItem) {
+    // Nome do produto: campo OCR/manual tem prioridade, depois o item ativo
+    const productName = (this.elModalProductNameInput && this.elModalProductNameInput.value.trim())
+      || (this.activeItemForPrice && this.activeItemForPrice.name)
+      || 'Item Avulso';
+
+    if (this.isEditingCartItem && this.activeItemForPrice) {
+      // Atualiza item já no carrinho
       const idx = this.cartItems.findIndex(it => it.id === this.activeItemForPrice.id);
       if (idx !== -1) {
         this.cartItems[idx].price = price;
         this.cartItems[idx].qty = qty;
-        this.cartItems[idx].name = this.activeItemForPrice.name;
+        this.cartItems[idx].name = productName;
       }
     } else {
-      // Remove dos pendentes
-      this.pendingItems = this.pendingItems.filter(it => it.id !== this.activeItemForPrice.id);
+      // Define qual item pendente remover: motor 3 níveis (Nível 1/2) ou item ativo da lista
+      const matchedPending = this.selectedPendingMatch || this.activeItemForPrice;
+      if (matchedPending) {
+        this.pendingItems = this.pendingItems.filter(it => it.id !== matchedPending.id);
+      }
+      // ID e unidade do item vinculado (ou novo ID para item espontâneo)
+      const newId = matchedPending
+        ? matchedPending.id
+        : ('item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4));
+      const unit = matchedPending ? (matchedPending.unit || 'un') : 'un';
 
-      // Adiciona ao carrinho
-      this.cartItems.unshift({
-        id: this.activeItemForPrice.id,
-        name: this.activeItemForPrice.name,
-        price: price,
-        qty: qty,
-        unit: this.activeItemForPrice.unit || 'un'
-      });
+      this.cartItems.unshift({ id: newId, name: productName, price, qty, unit });
     }
 
+    this.selectedPendingMatch = null;
     this.closePriceModal();
     this.saveAndRender();
   }
 
-  // Substituição rápida em 1 toque ao pegar outro produto
-  promptSubstituteItem() {
-    if (!this.activeItemForPrice) return;
-    const currentName = this.activeItemForPrice.name;
-    const newName = prompt(`Substituir "${currentName}" por qual produto?`);
-    if (newName && newName.trim()) {
-      this.activeItemForPrice.name = newName.trim();
-      this.elModalItemName.textContent = this.activeItemForPrice.name;
+  // Confirma o item atual e reabre a câmera imediatamente para o próximo escaneamento
+  confirmAndScanNext() {
+    this.confirmItemPrice();
+    setTimeout(() => this.openDirectCamera(), 150);
+  }
+
+  // Abre o modal de câmera direto sem item pré-selecionado (botão do rodapé)
+  openDirectCamera() {
+    this.activeItemForPrice = null;
+    this.selectedPendingMatch = null;
+    this.isEditingCartItem = false;
+    this.priceRawDigits = '';
+    this.elRawPriceInput.value = '';
+    if (this.elModalProductNameInput) this.elModalProductNameInput.value = '';
+    if (this.elMatchingStatusContainer) this.elMatchingStatusContainer.classList.add('hidden');
+    this.elModalItemName.textContent = 'Bipar Gôndola';
+    document.getElementById('modal-item-subtitle').textContent = 'Enquadre a etiqueta na mira';
+    if (this.elBtnConfirmPrice) this.elBtnConfirmPrice.textContent = '✓ Adicionar ao Carrinho';
+    this.updateItemTotalPreview();
+    this.switchPriceTab('camera');
+    this.elModalPrice.classList.remove('hidden');
+  }
+
+  // Motor de Vinculação em 3 Níveis: busca correspondência do texto da etiqueta com os pendentes
+  runMatchingEngine(labelName) {
+    if (!this.elMatchingStatusContainer) return;
+    const result = Matcher.match(labelName, this.pendingItems);
+    this.elMatchingStatusContainer.innerHTML = '';
+
+    if (result.level === 1) {
+      // Nível 1: vinculação automática clara — mostra badge verde com opção de ignorar
+      this.selectedPendingMatch = result.bestMatch;
+      this.elMatchingStatusContainer.classList.remove('hidden');
+      this.elMatchingStatusContainer.innerHTML = `
+        <div class="match-auto-badge">
+          ✅ Na lista: <strong>${result.bestMatch.name}</strong>
+          <button class="match-ignore-btn" type="button">Ignorar</button>
+        </div>`;
+      this.elMatchingStatusContainer.querySelector('.match-ignore-btn').addEventListener('click', () => {
+        this.selectedPendingMatch = null;
+        this.elMatchingStatusContainer.classList.add('hidden');
+      });
+
+    } else if (result.level === 2) {
+      // Nível 2: dúvida — mostra chips de candidatos para o usuário escolher
+      this.selectedPendingMatch = null;
+      this.elMatchingStatusContainer.classList.remove('hidden');
+      const chips = result.candidates.map(c =>
+        `<button class="match-candidate-chip" data-id="${c.id}" type="button">${c.name}</button>`
+      ).join('');
+      this.elMatchingStatusContainer.innerHTML = `
+        <div class="match-candidates-row">
+          <span class="match-label">Da lista?</span>
+          ${chips}
+          <button class="match-candidate-chip match-none-chip" type="button">Nenhum (avulso)</button>
+        </div>`;
+      this.elMatchingStatusContainer.querySelectorAll('.match-candidate-chip').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.id;
+          this.selectedPendingMatch = id
+            ? (this.pendingItems.find(p => p.id === id) || null)
+            : null;
+          this.elMatchingStatusContainer.querySelectorAll('.match-candidate-chip')
+            .forEach(b => b.classList.remove('selected'));
+          btn.classList.add('selected');
+        });
+      });
+
+    } else {
+      // Nível 3: sem correspondência — item espontâneo, sem perguntar
+      this.selectedPendingMatch = null;
+      this.elMatchingStatusContainer.classList.add('hidden');
     }
   }
 
@@ -1028,24 +1125,13 @@ class CarrinhoCertoApp {
             </div>
           </div>
           <div class="item-right">
-            <button class="btn-item-action btn-sub" title="Substituir item">⇄</button>
-            <button class="btn-item-action btn-del" title="Excluir">✕</button>
+            <button class="btn-item-action btn-del" title="Excluir da lista">✕</button>
           </div>
         `;
 
         // Tocar no círculo ou card abre registro de preço
         el.querySelector('.item-left').addEventListener('click', () => {
           this.openPriceModal(item);
-        });
-
-        // Substituição rápida em 1 toque
-        el.querySelector('.btn-sub').addEventListener('click', (e) => {
-          e.stopPropagation();
-          const novoNome = prompt(`Substituir "${item.name}" por:`, '');
-          if (novoNome && novoNome.trim()) {
-            item.name = novoNome.trim();
-            this.saveAndRender();
-          }
         });
 
         el.querySelector('.btn-del').addEventListener('click', (e) => {

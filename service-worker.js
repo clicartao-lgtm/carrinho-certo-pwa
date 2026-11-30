@@ -1,5 +1,5 @@
-// Service Worker para Carrinho Certo PWA - Offline First (Versão 4: Modo Família)
-const CACHE_NAME = 'carrinho-certo-v4';
+// Service Worker para Carrinho Certo PWA - Offline First (Versão 5: Câmera Direta + Motor de Vinculação)
+const CACHE_NAME = 'carrinho-certo-v5';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS_TO_CACHE = [
   './js/app.js',
   './js/storage.js',
   './js/scanner.js',
+  './js/matcher.js',
   './js/firebase-config.js',
   './js/family-sync.js',
   './manifest.json',
