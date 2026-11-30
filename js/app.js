@@ -35,6 +35,7 @@ class CarrinhoCertoApp {
     this.elBtnVoice = document.getElementById('btn-voice-input');
     this.elBtnAdd = document.getElementById('btn-add-item');
     this.elBtnQuickRandom = document.getElementById('btn-quick-add-random');
+    this.elBtnDemoList = document.getElementById('btn-demo-list');
 
     // Modais
     this.elModalPrice = document.getElementById('modal-price');
@@ -166,6 +167,11 @@ class CarrinhoCertoApp {
 
     this.elBtnVoice.addEventListener('click', () => this.toggleVoiceRecognition());
     this.elBtnQuickRandom.addEventListener('click', () => this.addRandomItem());
+    if (this.elBtnDemoList) {
+      this.elBtnDemoList.addEventListener('click', () => {
+        this.parseAndAddItems('2 leite condensado, tomate, alface, salame');
+      });
+    }
 
     // Numpad Virtual
     document.querySelectorAll('.num-key').forEach(btn => {
@@ -599,6 +605,7 @@ class CarrinhoCertoApp {
             </div>
           </div>
           <div class="item-right">
+            <button class="btn-item-action btn-sub" title="Substituir item">⇄</button>
             <button class="btn-item-action btn-del" title="Excluir">✕</button>
           </div>
         `;
@@ -606,6 +613,16 @@ class CarrinhoCertoApp {
         // Tocar no círculo ou card abre registro de preço
         el.querySelector('.item-left').addEventListener('click', () => {
           this.openPriceModal(item);
+        });
+
+        // Substituição rápida em 1 toque
+        el.querySelector('.btn-sub').addEventListener('click', (e) => {
+          e.stopPropagation();
+          const novoNome = prompt(`Substituir "${item.name}" por:`, '');
+          if (novoNome && novoNome.trim()) {
+            item.name = novoNome.trim();
+            this.saveAndRender();
+          }
         });
 
         el.querySelector('.btn-del').addEventListener('click', (e) => {
