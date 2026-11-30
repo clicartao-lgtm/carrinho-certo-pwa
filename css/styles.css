@@ -636,7 +636,19 @@ body {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 8px;
+}
+
+.item-total-preview {
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.item-total-preview strong {
+  color: var(--primary);
+  font-size: 0.95rem;
 }
 
 .qty-label {
@@ -782,6 +794,12 @@ body {
   align-items: center;
   justify-content: center;
   position: relative;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.aim-reticle.detected {
+  border-color: #34d399;
+  box-shadow: 0 0 18px rgba(16, 185, 129, 0.8), 0 0 0 9999px rgba(0, 0, 0, 0.45);
 }
 
 .aim-reticle::before, .aim-reticle::after {

@@ -7,6 +7,7 @@ class CarrinhoCertoApp {
     this.pendingItems = [];
     this.cartItems = [];
     this.activeItemForPrice = null; // Item sendo precificado no modal
+    this.isEditingCartItem = false; // Indica se está editando item já no carrinho
     this.priceRawDigits = '';
     this.isRecordingVoice = false;
     this.recognition = null;
@@ -43,6 +44,7 @@ class CarrinhoCertoApp {
     this.elModalItemName = document.getElementById('modal-item-name');
     this.elRawPriceInput = document.getElementById('raw-price-input');
     this.elItemQtyInput = document.getElementById('item-qty-input');
+    this.elModalItemTotalPreview = document.getElementById('modal-item-total-preview');
     this.elBtnQtyMinus = document.getElementById('btn-qty-minus');
     this.elBtnQtyPlus = document.getElementById('btn-qty-plus');
     this.elBtnQtyKg = document.getElementById('btn-qty-kg');
@@ -59,6 +61,7 @@ class CarrinhoCertoApp {
     this.elCameraVideo = document.getElementById('camera-video');
     this.elCameraCanvas = document.getElementById('camera-canvas');
     this.elOcrStatus = document.getElementById('ocr-status');
+    this.elAimReticle = document.querySelector('.aim-reticle');
     this.elBtnCaptureOcr = document.getElementById('btn-capture-ocr');
     this.elBtnCancelCamera = document.getElementById('btn-cancel-camera');
 
@@ -185,6 +188,20 @@ class CarrinhoCertoApp {
     this.elRawPriceInput.addEventListener('input', (e) => {
       this.priceRawDigits = e.target.value.replace(/\D/g, '');
       this.elRawPriceInput.value = Scanner.formatCentsToBRL(this.priceRawDigits);
+      this.updateItemTotalPreview();
+    });
+
+    this.elRawPriceInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.confirmItemPrice();
+      } else if (e.key === 'Escape') {
+        this.closePriceModal();
+      }
+    });
+
+    this.elItemQtyInput.addEventListener('input', () => {
+      this.updateItemTotalPreview();
     });
 
     // Quantidade no Modal
@@ -195,11 +212,13 @@ class CarrinhoCertoApp {
       } else if (q > 0.1) {
         this.elItemQtyInput.value = Math.max(0.1, (q - 0.1).toFixed(2));
       }
+      this.updateItemTotalPreview();
     });
 
     this.elBtnQtyPlus.addEventListener('click', () => {
       let q = parseFloat(this.elItemQtyInput.value) || 1;
       this.elItemQtyInput.value = q + 1;
+      this.updateItemTotalPreview();
     });
 
     this.elBtnQtyKg.addEventListener('click', () => {
@@ -208,6 +227,7 @@ class CarrinhoCertoApp {
         const parsed = parseFloat(peso.replace(',', '.'));
         if (!isNaN(parsed) && parsed > 0) {
           this.elItemQtyInput.value = parsed;
+          this.updateItemTotalPreview();
         }
       }
     });
@@ -303,30 +323,53 @@ class CarrinhoCertoApp {
       }
     }
     this.elRawPriceInput.value = Scanner.formatCentsToBRL(this.priceRawDigits);
+    this.updateItemTotalPreview();
   }
 
-  openPriceModal(item) {
+  updateItemTotalPreview() {
+    if (!this.elModalItemTotalPreview) return;
+    const price = Scanner.parseBRLToFloat(this.elRawPriceInput.value);
+    const qty = parseFloat(this.elItemQtyInput.value) || 1;
+    const total = price * qty;
+    const unitLabel = this.activeItemForPrice?.unit || 'un';
+    this.elModalItemTotalPreview.innerHTML = `${qty} ${unitLabel} × R$ ${price.toFixed(2).replace('.', ',')} = <strong>R$ ${total.toFixed(2).replace('.', ',')}</strong>`;
+  }
+
+  openPriceModal(item, isCartEdit = false) {
     this.activeItemForPrice = item;
-    this.priceRawDigits = '';
-    this.elRawPriceInput.value = '0,00';
+    this.isEditingCartItem = isCartEdit;
+    this.priceRawDigits = isCartEdit && item.price ? Math.round(item.price * 100).toString() : '';
+    this.elRawPriceInput.value = Scanner.formatCentsToBRL(this.priceRawDigits);
     this.elItemQtyInput.value = item.qty || 1;
     this.elModalItemName.textContent = item.name;
+    this.elBtnConfirmPrice.textContent = isCartEdit ? 'Atualizar Item' : 'Adicionar ao Carrinho';
 
     // Se tiver preço de referência anterior, mostra como dica
-    if (item.lastPrice) {
+    if (isCartEdit) {
+      document.getElementById('modal-item-subtitle').textContent = 'Editando item no carrinho';
+    } else if (item.lastPrice) {
       document.getElementById('modal-item-subtitle').textContent = `Qtd padrão: 1x (Último preço: R$ ${item.lastPrice.toFixed(2).replace('.', ',')})`;
     } else {
       document.getElementById('modal-item-subtitle').textContent = 'Qtd padrão: 1x • Digite o preço da etiqueta';
     }
 
+    this.updateItemTotalPreview();
     this.switchPriceTab('numpad');
     this.elModalPrice.classList.remove('hidden');
+
+    // Foca no campo numérico em desktop para digitação imediata sem precisar clicar
+    setTimeout(() => {
+      if (window.innerWidth >= 768) {
+        this.elRawPriceInput.focus();
+      }
+    }, 100);
   }
 
   closePriceModal() {
     Scanner.stopCamera();
     this.elModalPrice.classList.add('hidden');
     this.activeItemForPrice = null;
+    this.isEditingCartItem = false;
   }
 
   switchPriceTab(tab) {
@@ -351,16 +394,22 @@ class CarrinhoCertoApp {
     if (canvas) {
       const extracted = await Scanner.extractPriceFromCanvas(canvas);
       if (extracted && extracted > 0) {
+        if (this.elAimReticle) this.elAimReticle.classList.add('detected');
         this.priceRawDigits = Math.round(extracted * 100).toString();
         this.elRawPriceInput.value = Scanner.formatCentsToBRL(this.priceRawDigits);
-        this.switchPriceTab('numpad');
+        this.updateItemTotalPreview();
+        this.elOcrStatus.textContent = `Preço lido: R$ ${this.elRawPriceInput.value}`;
+        setTimeout(() => {
+          if (this.elAimReticle) this.elAimReticle.classList.remove('detected');
+          this.switchPriceTab('numpad');
+        }, 450);
         return;
       }
     }
     this.elOcrStatus.textContent = 'Não foi possível ler nitidamente. Digite no teclado.';
     setTimeout(() => {
       this.switchPriceTab('numpad');
-    }, 1200);
+    }, 1000);
   }
 
   confirmItemPrice() {
@@ -374,17 +423,26 @@ class CarrinhoCertoApp {
 
     const qty = parseFloat(this.elItemQtyInput.value) || 1;
 
-    // Remove dos pendentes
-    this.pendingItems = this.pendingItems.filter(it => it.id !== this.activeItemForPrice.id);
+    if (this.isEditingCartItem) {
+      const idx = this.cartItems.findIndex(it => it.id === this.activeItemForPrice.id);
+      if (idx !== -1) {
+        this.cartItems[idx].price = price;
+        this.cartItems[idx].qty = qty;
+        this.cartItems[idx].name = this.activeItemForPrice.name;
+      }
+    } else {
+      // Remove dos pendentes
+      this.pendingItems = this.pendingItems.filter(it => it.id !== this.activeItemForPrice.id);
 
-    // Adiciona ao carrinho
-    this.cartItems.unshift({
-      id: this.activeItemForPrice.id,
-      name: this.activeItemForPrice.name,
-      price: price,
-      qty: qty,
-      unit: this.activeItemForPrice.unit || 'un'
-    });
+      // Adiciona ao carrinho
+      this.cartItems.unshift({
+        id: this.activeItemForPrice.id,
+        name: this.activeItemForPrice.name,
+        price: price,
+        qty: qty,
+        unit: this.activeItemForPrice.unit || 'un'
+      });
+    }
 
     this.closePriceModal();
     this.saveAndRender();
@@ -657,11 +715,21 @@ class CarrinhoCertoApp {
           </div>
         `;
 
-        el.querySelector('.item-check-circle').addEventListener('click', () => {
+        el.querySelector('.item-check-circle').addEventListener('click', (e) => {
+          e.stopPropagation();
           this.moveBackToPending(item.id);
         });
 
-        el.querySelector('.btn-return').addEventListener('click', () => {
+        el.querySelector('.item-details').addEventListener('click', () => {
+          this.openPriceModal(item, true);
+        });
+
+        el.querySelector('.item-price-tag').addEventListener('click', () => {
+          this.openPriceModal(item, true);
+        });
+
+        el.querySelector('.btn-return').addEventListener('click', (e) => {
+          e.stopPropagation();
           this.moveBackToPending(item.id);
         });
 

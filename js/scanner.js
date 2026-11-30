@@ -6,6 +6,8 @@ export const Scanner = {
   canvasEl: null,
   statusEl: null,
   isScanning: false,
+  tesseractWorker: null,
+  tesseractLoading: false,
 
   init({ video, canvas, status }) {
     this.videoEl = video;
@@ -44,7 +46,7 @@ export const Scanner = {
     }
   },
 
-  // Encerra a câmera e descarta o stream de vídeo da memória
+  // Encerra a câmera e descarta o stream de vídeo e buffer da memória
   stopCamera() {
     this.isScanning = false;
     if (this.stream) {
@@ -54,6 +56,17 @@ export const Scanner = {
     if (this.videoEl) {
       this.videoEl.srcObject = null;
     }
+    this.clearCanvasMemory();
+  },
+
+  clearCanvasMemory() {
+    if (!this.canvasEl) return;
+    const ctx = this.canvasEl.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
+    }
+    this.canvasEl.width = 0;
+    this.canvasEl.height = 0;
   },
 
   // Captura o quadro apenas dentro da área da mira para leitura rápida em memória e descarta
@@ -96,31 +109,97 @@ export const Scanner = {
     return canvas;
   },
 
-  // Extração rápida de padrão numérico de preço (R$ ou formato monetário brasileiro)
-  extractPriceFromCanvas(canvas) {
-    // Se houver TextDetector nativo da Shape Detection API (Chrome/Android moderno)
-    if ('TextDetector' in window) {
-      const detector = new window.TextDetector();
-      return detector.detect(canvas).then(texts => {
-        for (const item of texts) {
-          const match = item.rawValue.match(/(\d+[.,]\d{2})/);
-          if (match) {
-            return parseFloat(match[1].replace(',', '.'));
-          }
-        }
-        return null;
-      }).catch(() => null);
+  // Interpreta texto bruto de etiqueta de preço (ex: "R$ 14,98", "14.98", "14 98")
+  parsePriceText(rawText) {
+    if (!rawText) return null;
+    const normalized = rawText.replace(/\s+/g, ' ').trim();
+    // Padrão clássico com vírgula ou ponto: 14,98 ou 1.234,56
+    const decimalMatch = normalized.match(/(\d{1,4}[.,]\d{2})/);
+    if (decimalMatch) {
+      const val = parseFloat(decimalMatch[1].replace(',', '.'));
+      if (!isNaN(val) && val > 0 && val < 10000) return val;
     }
-    // Fallback: retorna nulo para focar no teclado numérico instantâneo
-    return Promise.resolve(null);
+    // Padrão comum em etiquetas grandes onde reais e centavos ficam separados por espaço: "14 98"
+    const spacedMatch = normalized.match(/\b(\d{1,3})\s+(\d{2})\b/);
+    if (spacedMatch) {
+      const val = parseFloat(`${spacedMatch[1]}.${spacedMatch[2]}`);
+      if (!isNaN(val) && val > 0 && val < 1000) return val;
+    }
+    return null;
+  },
+
+  // Carrega Tesseract.js sob demanda apenas se o navegador não tiver TextDetector nativo
+  async ensureTesseractWorker() {
+    if (this.tesseractWorker) return this.tesseractWorker;
+    if (this.tesseractLoading || !navigator.onLine) return null;
+
+    this.tesseractLoading = true;
+    try {
+      if (!window.Tesseract) {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+      }
+      if (window.Tesseract) {
+        const worker = await window.Tesseract.createWorker('eng');
+        await worker.setParameters({
+          tessedit_char_whitelist: '0123456789.,R$ '
+        });
+        this.tesseractWorker = worker;
+        return worker;
+      }
+    } catch (err) {
+      console.warn('OCR local via Tesseract indisponível offline:', err);
+    } finally {
+      this.tesseractLoading = false;
+    }
+    return null;
+  },
+
+  // Extração rápida de padrão numérico de preço (nunca salva arquivo; descarta frame ao final)
+  async extractPriceFromCanvas(canvas) {
+    try {
+      // 1. Tenta Shape Detection API nativa (zero rede, instantânea)
+      if ('TextDetector' in window) {
+        const detector = new window.TextDetector();
+        const texts = await detector.detect(canvas);
+        for (const item of texts) {
+          const parsed = this.parsePriceText(item.rawValue);
+          if (parsed) return parsed;
+        }
+      }
+
+      // 2. Fallback: Tesseract.js local no navegador (caso disponível)
+      const worker = await this.ensureTesseractWorker();
+      if (worker) {
+        const { data: { text } } = await worker.recognize(canvas);
+        const parsed = this.parsePriceText(text);
+        if (parsed) return parsed;
+      }
+
+      return null;
+    } catch (err) {
+      console.warn('Erro ao processar leitura da etiqueta:', err);
+      return null;
+    } finally {
+      // Garante descarte imediato do frame da memória após leitura
+      this.clearCanvasMemory();
+    }
   },
 
   // Auxiliar para formatar centavos em moeda brasileira (1498 -> 14,98)
   formatCentsToBRL(rawDigits) {
     const cleanDigits = rawDigits.replace(/\D/g, '');
     if (!cleanDigits) return '0,00';
-    const num = (parseInt(cleanDigits, 10) / 100).toFixed(2);
-    return num.replace('.', ',');
+    const num = parseInt(cleanDigits, 10) / 100;
+    return num.toLocaleString('pt-BR', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
   },
 
   parseBRLToFloat(brlString) {
