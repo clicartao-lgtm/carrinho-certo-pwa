@@ -67,11 +67,14 @@ class CarrinhoCertoApp {
     this.elBtnConfirmPrice = document.getElementById('btn-confirm-price');
     this.elBtnConfirmAndScanNext = document.getElementById('btn-confirm-and-scan-next');
 
-    // Abas de Preço
+    // Abas e Corpo/Rodapé do Modal de Preço
+    this.elModalPriceBody = document.getElementById('modal-price-body');
     this.elTabNumpad = document.getElementById('tab-numpad');
     this.elTabCamera = document.getElementById('tab-camera');
     this.elPanelNumpad = document.getElementById('panel-numpad');
     this.elPanelCamera = document.getElementById('panel-camera');
+    this.elFooterNumpad = document.getElementById('footer-numpad');
+    this.elFooterCamera = document.getElementById('footer-camera');
 
     // Câmera OCR
     this.elCameraVideo = document.getElementById('camera-video');
@@ -432,10 +435,13 @@ class CarrinhoCertoApp {
     this.elItemQtyInput.value = item.qty || 1;
     this.elModalItemName.textContent = item.name;
     // Preenche o campo de nome editável com o nome do item da lista
-    if (this.elModalProductNameInput) this.elModalProductNameInput.value = item.name;
+    if (this.elModalProductNameInput) {
+      this.elModalProductNameInput.placeholder = 'Ex: Queijo Mussarela Fatiado 200g...';
+      this.elModalProductNameInput.value = item.name;
+    }
     // Oculta o container de matching (não aplicável quando vindo da lista)
     if (this.elMatchingStatusContainer) this.elMatchingStatusContainer.classList.add('hidden');
-    this.elBtnConfirmPrice.textContent = isCartEdit ? 'Atualizar Item' : 'Adicionar ao Carrinho';
+    this.elBtnConfirmPrice.textContent = isCartEdit ? 'Atualizar Item' : '✓ Adicionar ao Carrinho';
 
     // Se tiver preço de referência anterior, mostra como dica
     if (isCartEdit) {
@@ -447,8 +453,8 @@ class CarrinhoCertoApp {
     }
 
     this.updateItemTotalPreview();
-    this.switchPriceTab('numpad');
     this.elModalPrice.classList.remove('hidden');
+    this.switchPriceTab('numpad');
 
     // Foca no campo numérico em desktop para digitação imediata sem precisar clicar
     setTimeout(() => {
@@ -471,23 +477,30 @@ class CarrinhoCertoApp {
       this.elTabCamera.classList.remove('active');
       this.elPanelNumpad.classList.add('active');
       this.elPanelCamera.classList.remove('active');
+      if (this.elFooterNumpad) this.elFooterNumpad.classList.remove('hidden');
+      if (this.elFooterCamera) this.elFooterCamera.classList.add('hidden');
       Scanner.stopCamera();
     } else {
       this.elTabCamera.classList.add('active');
       this.elTabNumpad.classList.remove('active');
       this.elPanelCamera.classList.add('active');
       this.elPanelNumpad.classList.remove('active');
+      if (this.elFooterCamera) this.elFooterCamera.classList.remove('hidden');
+      if (this.elFooterNumpad) this.elFooterNumpad.classList.add('hidden');
       Scanner.startCamera();
+    }
+    if (this.elModalPriceBody) {
+      this.elModalPriceBody.scrollTop = 0;
     }
   }
 
   async handleCaptureOcr() {
-    this.elOcrStatus.textContent = 'Lendo etiqueta em memória...';
+    this.elOcrStatus.textContent = 'Lendo etiqueta em memória (2x)...';
     const canvas = Scanner.captureReticleFrame();
     if (canvas) {
-      // Leitura simultânea de nome/tipo do produto E preço da etiqueta
+      // Leitura simultânea em duas zonas (topo = descrição essencial, centro/base = preço principal)
       const extracted = await Scanner.extractLabelAndPriceFromCanvas(canvas);
-      const { name, price } = extracted || {};
+      const { name, price, lowConfidenceName } = extracted || {};
 
       if (price && price > 0) {
         if (this.elAimReticle) this.elAimReticle.classList.add('detected');
@@ -497,19 +510,34 @@ class CarrinhoCertoApp {
       }
 
       if (name) {
-        // Preenche o campo de nome do produto com o que a OCR leu
-        if (this.elModalProductNameInput) this.elModalProductNameInput.value = name;
-        // Roda o motor de vinculação em 3 níveis
+        // Preenche o campo editável com a descrição condensada e roda o motor em 3 níveis
+        if (this.elModalProductNameInput) {
+          this.elModalProductNameInput.placeholder = 'Ex: Queijo Mussarela Fatiado 200g...';
+          this.elModalProductNameInput.value = name;
+        }
         this.runMatchingEngine(name);
         this.elOcrStatus.textContent = price && price > 0
           ? `Lido: "${name}" • R$ ${this.elRawPriceInput.value}`
           : `Produto lido: "${name}" • Digite o preço`;
-      } else if (price && price > 0) {
-        this.elOcrStatus.textContent = `Preço lido: R$ ${this.elRawPriceInput.value}`;
       } else {
-        this.elOcrStatus.textContent = 'Não foi possível ler nitidamente. Digite no teclado.';
-        setTimeout(() => this.switchPriceTab('numpad'), 1000);
-        return;
+        // Se a descrição veio suja ou com baixa confiança, mantém limpo com placeholder (se não veio de item da lista)
+        if (!this.activeItemForPrice && this.elModalProductNameInput) {
+          this.elModalProductNameInput.value = '';
+          this.elModalProductNameInput.placeholder = lowConfidenceName
+            ? 'Leitura imprecisa — digite ou edite aqui...'
+            : 'Digite o nome do produto...';
+        }
+        if (this.elMatchingStatusContainer && !this.activeItemForPrice) {
+          this.elMatchingStatusContainer.classList.add('hidden');
+          this.selectedPendingMatch = null;
+        }
+        if (price && price > 0) {
+          this.elOcrStatus.textContent = `Preço lido: R$ ${this.elRawPriceInput.value}`;
+        } else {
+          this.elOcrStatus.textContent = 'Não foi possível ler nitidamente. Edite no teclado.';
+          setTimeout(() => this.switchPriceTab('numpad'), 950);
+          return;
+        }
       }
 
       setTimeout(() => {
@@ -518,17 +546,17 @@ class CarrinhoCertoApp {
       }, 450);
       return;
     }
-    this.elOcrStatus.textContent = 'Não foi possível ler nitidamente. Digite no teclado.';
+    this.elOcrStatus.textContent = 'Não foi possível capturar. Digite no teclado.';
     setTimeout(() => {
       this.switchPriceTab('numpad');
-    }, 1000);
+    }, 950);
   }
 
   confirmItemPrice() {
     const price = Scanner.parseBRLToFloat(this.elRawPriceInput.value);
     if (price <= 0) {
       alert('Por favor, informe o preço do item.');
-      return;
+      return false;
     }
 
     const qty = parseFloat(this.elItemQtyInput.value) || 1;
@@ -564,29 +592,35 @@ class CarrinhoCertoApp {
     this.selectedPendingMatch = null;
     this.closePriceModal();
     this.saveAndRender();
+    return true;
   }
 
   // Confirma o item atual e reabre a câmera imediatamente para o próximo escaneamento
   confirmAndScanNext() {
-    this.confirmItemPrice();
-    setTimeout(() => this.openDirectCamera(), 150);
+    if (this.confirmItemPrice()) {
+      setTimeout(() => this.openDirectCamera(), 150);
+    }
   }
 
-  // Abre o modal de câmera direto sem item pré-selecionado (botão do rodapé)
+  // Abre o modal direto na visão da Câmera com vídeo ativo (sem abrir no Teclado Rápido)
   openDirectCamera() {
     this.activeItemForPrice = null;
     this.selectedPendingMatch = null;
     this.isEditingCartItem = false;
     this.priceRawDigits = '';
     this.elRawPriceInput.value = '';
-    if (this.elModalProductNameInput) this.elModalProductNameInput.value = '';
+    this.elItemQtyInput.value = 1;
+    if (this.elModalProductNameInput) {
+      this.elModalProductNameInput.placeholder = 'Ex: Queijo Mussarela Fatiado 200g...';
+      this.elModalProductNameInput.value = '';
+    }
     if (this.elMatchingStatusContainer) this.elMatchingStatusContainer.classList.add('hidden');
     this.elModalItemName.textContent = 'Bipar Gôndola';
-    document.getElementById('modal-item-subtitle').textContent = 'Enquadre a etiqueta na mira';
+    document.getElementById('modal-item-subtitle').textContent = 'Enquadre a etiqueta na mira larga';
     if (this.elBtnConfirmPrice) this.elBtnConfirmPrice.textContent = '✓ Adicionar ao Carrinho';
     this.updateItemTotalPreview();
-    this.switchPriceTab('camera');
     this.elModalPrice.classList.remove('hidden');
+    this.switchPriceTab('camera');
   }
 
   // Motor de Vinculação em 3 Níveis: busca correspondência do texto da etiqueta com os pendentes

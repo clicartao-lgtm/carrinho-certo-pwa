@@ -1,5 +1,5 @@
-// Service Worker para Carrinho Certo PWA - Offline First (Versão 5: Câmera Direta + Motor de Vinculação)
-const CACHE_NAME = 'carrinho-certo-v5';
+// Service Worker para Carrinho Certo PWA - Offline First (Versão 6: Modais Mobile + Mira Larga OCR + Descrição Essencial)
+const CACHE_NAME = 'carrinho-certo-v6';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
