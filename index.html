@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Carrinho Certo 🛒</title>
-  
+
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg">
   <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
@@ -15,11 +15,11 @@
 </head>
 <body>
   <div id="app" class="app-container">
-    <!-- Cabeçalho Fixo Superior com Subtotal ao Vivo -->
+    <!-- Cabeçalho Fixo Superior com Totais (Cheio + Clube) e Modo Família -->
     <header class="top-bar">
       <div class="brand">
         <span class="logo">🛒</span>
-        <div>
+        <div class="brand-meta">
           <div class="brand-title-row">
             <h1>Carrinho Certo</h1>
             <button id="btn-family-badge" class="family-badge" type="button" title="Configurar Modo Família">
@@ -27,76 +27,126 @@
               <span id="family-badge-text">CASA-2026</span>
             </button>
           </div>
-          <span id="market-name-label" class="market-badge">Supermercado</span>
+          <button id="btn-history-toggle" class="monthly-inline-btn" type="button" title="Ver Histórico Mensal da Casa">
+            <span id="summary-month-title">Casa (Mês)</span>:
+            <strong id="monthly-spent">R$ 0,00</strong>
+            <span id="summary-user-share" class="user-share-pill">Você: R$ 0,00</span>
+            <span class="history-link-tag">📊</span>
+          </button>
         </div>
       </div>
+
       <div class="subtotal-box">
-        <span class="subtotal-label">Subtotal Prateleira</span>
-        <span id="live-subtotal" class="subtotal-value">R$ 0,00</span>
+        <div class="subtotal-line">
+          <span class="subtotal-label">Total Cheio</span>
+          <span id="live-subtotal" class="subtotal-value">R$ 0,00</span>
+        </div>
+        <div class="subtotal-line club-line">
+          <span class="subtotal-label club-label">Com Clube</span>
+          <span id="live-club-subtotal" class="subtotal-value-club">R$ 0,00</span>
+        </div>
       </div>
     </header>
 
-    <!-- Resumo Mensal / Topo Informativo -->
-    <section class="monthly-summary-card">
-      <div class="summary-info">
-        <div class="summary-title-row">
-          <span class="summary-title" id="summary-month-title">Gasto da Casa no Mês</span>
-          <span id="summary-user-share" class="user-share-pill">Você: R$ 0,00</span>
+    <main class="main-corridor">
+      <!-- 1. QUADRO DA CÂMERA / MIRA OCR NO TOPO (Fotografa e Continua) -->
+      <section id="scanner-card" class="scanner-card">
+        <div class="scanner-card-header">
+          <div class="scanner-title-group">
+            <span class="scanner-title">📷 Mira da Etiqueta</span>
+            <span id="camera-state-pill" class="camera-state-pill paused">Pausada</span>
+          </div>
+          <button id="btn-manual-entry" class="btn-ghost-sm" type="button" title="Digitar preço sem câmera">
+            ⌨️ Manual
+          </button>
         </div>
-        <span id="monthly-spent" class="summary-amount">R$ 0,00</span>
-      </div>
-      <button id="btn-history-toggle" class="btn-secondary-sm" title="Ver Histórico da Casa">
-        📊 Histórico
-      </button>
-    </section>
 
-    <!-- Barra de Entrada Rápida (Texto / Ditado por Voz) -->
-    <section class="quick-input-card">
-      <div class="input-row">
-        <input 
-          type="text" 
-          id="item-input" 
-          placeholder="Ex: 2 leite condensado, tomate, alface..." 
-          autocomplete="off"
-          autocorrect="off"
-        >
-        <button id="btn-voice-input" class="btn-icon" title="Ditar por Voz" aria-label="Ditar por voz">
-          🎙️
-        </button>
-        <button id="btn-add-item" class="btn-primary" aria-label="Adicionar item">
-          + Add
-        </button>
-      </div>
-      <div class="input-hint">
-        💡 Digite ou fale (ex: <em>"2 leite condensado, tomate, alface"</em>). Quantidade padrão: 1x.
-        <button id="btn-demo-list" class="btn-demo-tag" type="button">Inserir lista exemplo</button>
-      </div>
-    </section>
+        <div class="camera-viewport">
+          <video id="camera-video" playsinline autoplay muted></video>
+          <canvas id="camera-canvas" class="hidden"></canvas>
 
-    <!-- Lista Principal: 1. Falta Pegar (Pendentes) e 2. No Carrinho (Concluídos) -->
-    <main class="lists-container">
-      <!-- Bloco 1: Falta Pegar -->
+          <!-- Mira Larga Horizontal -->
+          <div class="aim-overlay">
+            <div class="aim-reticle label-reticle">
+              <div class="aim-label-zone">
+                <span class="aim-zone-tag">▲ Nome / Produto (Fonte Maior)</span>
+              </div>
+              <div class="aim-reticle-divider"></div>
+              <div class="aim-price-zone">
+                <span class="aim-zone-tag">R$ Cheio / Clube</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Overlay quando a câmera está pausada (economia de bateria) -->
+          <div id="camera-paused-overlay" class="camera-paused-overlay">
+            <button id="btn-activate-camera" class="btn-activate-camera" type="button">
+              <span class="activate-icon">📷</span>
+              <span>Toque para Ativar Câmera</span>
+              <small>Fotografa em memória e pausa após ler</small>
+            </button>
+          </div>
+
+          <div id="ocr-status" class="ocr-status-pill">Câmera em pausa</div>
+        </div>
+
+        <div class="scanner-controls-bar">
+          <button id="btn-capture-ocr" class="btn-capture-main hidden" type="button">
+            ⚡ Fotografar e Ler
+          </button>
+          <button id="btn-pause-camera" class="btn-secondary-sm hidden" type="button" title="Pausar câmera para economizar bateria">
+            ⏸️ Pausar
+          </button>
+        </div>
+      </section>
+
+      <!-- 2. LISTA "FALTA PEGAR" LOGO ABAIXO COM BOTÃO + NO CANTO -->
       <section class="list-section pending-section">
         <div class="section-header">
           <div class="title-with-badge">
             <h2>Falta Pegar</h2>
             <span id="pending-count" class="badge badge-warning">0</span>
           </div>
-          <button id="btn-quick-add-random" class="btn-text-sm">+ Item Avulso</button>
+          <button id="btn-toggle-quick-add" class="btn-plus-corner" type="button" title="Adicionar item à lista" aria-label="Adicionar item à lista">
+            +
+          </button>
         </div>
+
+        <!-- Barra rápida aberta pelo botão + (pausa a câmera automaticamente) -->
+        <div id="quick-add-bar" class="quick-add-bar hidden">
+          <div class="input-row">
+            <input
+              type="text"
+              id="item-input"
+              placeholder="Ex: 2 leite, queijo, banana..."
+              autocomplete="off"
+              autocorrect="off"
+            >
+            <button id="btn-voice-input" class="btn-icon" type="button" title="Ditar por Voz" aria-label="Ditar por voz">
+              🎙️
+            </button>
+            <button id="btn-add-item" class="btn-primary" type="button" aria-label="Adicionar item">
+              Add
+            </button>
+          </div>
+        </div>
+
         <div id="pending-list" class="items-list">
           <!-- Renderizado via JavaScript -->
         </div>
       </section>
 
-      <!-- Bloco 2: No Carrinho -->
+      <!-- 3. CARRINHO E TOTAIS EM R$ -->
       <section class="list-section cart-section">
         <div class="section-header">
           <div class="title-with-badge">
             <h2>No Carrinho</h2>
             <span id="cart-count" class="badge badge-success">0</span>
           </div>
-          <span id="cart-subtotal-inline" class="section-subtotal">R$ 0,00</span>
+          <div class="cart-totals-inline">
+            <span class="total-chip">Cheio: <strong id="cart-subtotal-inline">R$ 0,00</strong></span>
+            <span class="total-chip club">Clube: <strong id="cart-club-inline">R$ 0,00</strong></span>
+          </div>
         </div>
         <div id="cart-list" class="items-list">
           <!-- Renderizado via JavaScript -->
@@ -104,22 +154,13 @@
       </section>
     </main>
 
-    <!-- Barra de Ações Fixa no Rodapé (Uso com uma mão) -->
+    <!-- Barra de Ações Fixa no Rodapé -->
     <footer class="bottom-actions">
       <button id="btn-check-cashier" class="btn-action btn-checkout" type="button">
         <span class="btn-icon-lg">🔍</span>
         <span class="btn-text-wrap">
-          <strong>Conferir</strong>
-          <small>Caixa</small>
-        </span>
-      </button>
-
-      <!-- BOTÃO PRINCIPAL DE CÂMERA DIRETA (DESTAQUE PARA O POLEGAR) -->
-      <button id="btn-open-camera-direct" class="btn-action btn-camera-main" type="button" aria-label="Escanear Etiqueta de Gôndola">
-        <span class="btn-icon-lg camera-icon-highlight">📷</span>
-        <span class="btn-text-wrap">
-          <strong>Bipar Gôndola</strong>
-          <small>Nome + Preço</small>
+          <strong>Conferir Caixa</strong>
+          <small>Cheio vs Clube</small>
         </span>
       </button>
 
@@ -127,125 +168,115 @@
         <span class="btn-icon-lg">✅</span>
         <span class="btn-text-wrap">
           <strong>Encerrar</strong>
-          <small>Salvar</small>
+          <small>Salvar na Casa</small>
         </span>
       </button>
     </footer>
 
-    <!-- MODAL 1: Registro Rápido de Preço e Nome (Teclado Numérico + Mira OCR ao Vivo) -->
+    <!-- MODAL 1: Confirmação Rápida / Edição / Entrada Manual (Sem câmera duplicada) -->
     <div id="modal-price" class="modal-backdrop hidden" role="dialog" aria-modal="true">
       <div class="modal-sheet price-sheet">
         <div class="modal-sheet-top">
           <div class="modal-handle"></div>
           <div class="modal-header">
             <div class="modal-header-text">
-              <h3 id="modal-item-name">Registrar Item</h3>
-              <span id="modal-item-subtitle" class="modal-subtitle">Confirme o produto e valor</span>
+              <h3 id="modal-item-name">Confirmar Item</h3>
+              <span id="modal-item-subtitle" class="modal-subtitle">Edite com 1 toque se necessário</span>
             </div>
-            <button id="modal-price-close" class="btn-close" aria-label="Fechar">&times;</button>
-          </div>
-
-          <!-- Abas: Teclado Numérico Rápido / Câmera Mira OCR -->
-          <div class="mode-tabs">
-            <button id="tab-numpad" class="tab-btn active" type="button">⌨️ Teclado Rápido</button>
-            <button id="tab-camera" class="tab-btn" type="button">📷 Câmera (Mira OCR)</button>
+            <button id="modal-price-close" class="btn-close" aria-label="Fechar" type="button">&times;</button>
           </div>
         </div>
 
         <div id="modal-price-body" class="modal-body">
-          <!-- Campo editável do nome do produto (preenchido por OCR ou toque na lista) -->
+          <!-- Nome editável em 1 toque -->
           <div class="product-name-row">
-            <label for="modal-product-name-input" class="product-name-label">Produto / Etiqueta:</label>
-            <input 
-              type="text" 
-              id="modal-product-name-input" 
-              class="product-name-input" 
-              placeholder="Ex: Queijo Mussarela Fatiado 200g..." 
+            <label for="modal-product-name-input" class="product-name-label">Produto / Descrição:</label>
+            <input
+              type="text"
+              id="modal-product-name-input"
+              class="product-name-input"
+              placeholder="Digite o nome do produto..."
               autocomplete="off"
               autocorrect="off"
             >
           </div>
 
-          <!-- Motor de Vinculação em 3 Níveis (Feedback da Lista de Pendentes) -->
-          <div id="matching-status-container" class="matching-status-container hidden">
-            <!-- Renderizado via JS: Nível 1 (badge verde), Nível 2 (chips 1 toque), Nível 3 (avulso) -->
-          </div>
+          <!-- Motor de Vinculação em 3 Níveis -->
+          <div id="matching-status-container" class="matching-status-container hidden"></div>
 
-          <!-- Painel Teclado Numérico -->
-          <div id="panel-numpad" class="tab-panel active">
-            <div class="price-display-wrapper">
-              <span class="currency-prefix">R$</span>
-              <input 
-                type="text" 
-                id="raw-price-input" 
-                class="price-huge-input" 
-                inputmode="numeric" 
-                placeholder="0,00"
-                maxlength="8"
-              >
-            </div>
-            <div class="qty-control-row">
-              <span class="qty-label">Qtd:</span>
-              <button id="btn-qty-minus" class="qty-btn" type="button">-</button>
-              <input type="number" id="item-qty-input" value="1" min="0.05" step="1" class="qty-input">
-              <button id="btn-qty-plus" class="qty-btn" type="button">+</button>
-              <button id="btn-qty-kg" class="btn-secondary-xs" type="button">Em kg</button>
-            </div>
-            <div id="modal-item-total-preview" class="item-total-preview">
-              Total deste item: <strong>R$ 0,00</strong>
-            </div>
-            <div class="numpad-grid">
-              <button class="num-key" data-val="1" type="button">1</button>
-              <button class="num-key" data-val="2" type="button">2</button>
-              <button class="num-key" data-val="3" type="button">3</button>
-              <button class="num-key" data-val="4" type="button">4</button>
-              <button class="num-key" data-val="5" type="button">5</button>
-              <button class="num-key" data-val="6" type="button">6</button>
-              <button class="num-key" data-val="7" type="button">7</button>
-              <button class="num-key" data-val="8" type="button">8</button>
-              <button class="num-key" data-val="9" type="button">9</button>
-              <button class="num-key key-clear" data-val="C" type="button">Limpar</button>
-              <button class="num-key" data-val="0" type="button">0</button>
-              <button class="num-key key-back" data-val="DEL" type="button">⌫</button>
-            </div>
-          </div>
-
-          <!-- Painel Câmera Mira OCR (Sem salvar fotos) -->
-          <div id="panel-camera" class="tab-panel">
-            <div class="camera-viewport">
-              <video id="camera-video" playsinline autoplay muted></video>
-              <canvas id="camera-canvas" class="hidden"></canvas>
-              <div class="aim-overlay">
-                <div class="aim-reticle label-reticle">
-                  <div class="aim-label-zone">
-                    <span class="aim-zone-tag">▲ Nome / Tipo do Produto</span>
-                  </div>
-                  <div class="aim-reticle-divider"></div>
-                  <div class="aim-price-zone">
-                    <span class="aim-zone-tag">R$ Preço Principal</span>
-                  </div>
-                </div>
+          <!-- Preço Cheio e Preço com Clube (ambos editáveis via toque ou teclado) -->
+          <div class="dual-price-inputs">
+            <div id="box-full-price" class="price-field-box active-target">
+              <label for="raw-price-input" class="price-field-label">Preço Cheio (Padrão)</label>
+              <div class="price-display-wrapper compact">
+                <span class="currency-prefix">R$</span>
+                <input
+                  type="text"
+                  id="raw-price-input"
+                  class="price-huge-input"
+                  inputmode="numeric"
+                  placeholder="0,00"
+                  maxlength="10"
+                >
               </div>
-              <div id="ocr-status" class="ocr-status-pill">Aguardando câmera...</div>
             </div>
-            <p class="privacy-note">🔒 Zero fotos salvas: o quadro é processado na memória e descartado instantaneamente.</p>
+
+            <div id="box-club-price" class="price-field-box">
+              <label for="club-price-input" class="price-field-label club">Preço Clube (Opcional)</label>
+              <div class="price-display-wrapper compact club">
+                <span class="currency-prefix">R$</span>
+                <input
+                  type="text"
+                  id="club-price-input"
+                  class="price-huge-input club"
+                  inputmode="numeric"
+                  placeholder="0,00"
+                  maxlength="10"
+                >
+              </div>
+            </div>
+          </div>
+
+          <div class="qty-control-row">
+            <span class="qty-label">Qtd:</span>
+            <button id="btn-qty-minus" class="qty-btn" type="button">-</button>
+            <input type="number" id="item-qty-input" value="1" min="0.05" step="1" class="qty-input">
+            <button id="btn-qty-plus" class="qty-btn" type="button">+</button>
+            <button id="btn-qty-kg" class="btn-secondary-xs" type="button">Em kg</button>
+          </div>
+
+          <div id="modal-item-total-preview" class="item-total-preview">
+            Total deste item: <strong>R$ 0,00</strong>
+          </div>
+
+          <div class="numpad-grid">
+            <button class="num-key" data-val="1" type="button">1</button>
+            <button class="num-key" data-val="2" type="button">2</button>
+            <button class="num-key" data-val="3" type="button">3</button>
+            <button class="num-key" data-val="4" type="button">4</button>
+            <button class="num-key" data-val="5" type="button">5</button>
+            <button class="num-key" data-val="6" type="button">6</button>
+            <button class="num-key" data-val="7" type="button">7</button>
+            <button class="num-key" data-val="8" type="button">8</button>
+            <button class="num-key" data-val="9" type="button">9</button>
+            <button class="num-key key-clear" data-val="C" type="button">Limpar</button>
+            <button class="num-key" data-val="0" type="button">0</button>
+            <button class="num-key key-back" data-val="DEL" type="button">⌫</button>
           </div>
         </div>
 
         <div class="modal-footer">
-          <div id="footer-numpad" class="modal-actions-row">
-            <button id="btn-confirm-price" class="btn-primary-lg" type="button">✓ Adicionar ao Carrinho</button>
-            <button id="btn-confirm-and-scan-next" class="btn-scan-next" type="button" title="Adiciona e abre câmera para o próximo">📷 Bipar Próximo</button>
-          </div>
-          <div id="footer-camera" class="camera-controls hidden">
-            <button id="btn-capture-ocr" class="btn-primary-lg" type="button">⚡ Ler Nome + Preço</button>
-            <button id="btn-cancel-camera" class="btn-secondary" type="button">Teclado</button>
+          <div class="modal-actions-row">
+            <button id="btn-confirm-price" class="btn-primary-lg" type="button">✓ Adicionar</button>
+            <button id="btn-confirm-and-scan-next" class="btn-scan-next" type="button" title="Salva e reativa a câmera para o próximo item">
+              📷 Ler Próximo
+            </button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- MODAL 2: Conferir no Caixa (Divergências Imediatas) -->
+    <!-- MODAL 2: Conferir no Caixa (Cheio vs Clube vs Cobrado) -->
     <div id="modal-checkout" class="modal-backdrop hidden" role="dialog" aria-modal="true">
       <div class="modal-sheet checkout-sheet">
         <div class="modal-sheet-top">
@@ -253,20 +284,22 @@
           <div class="modal-header">
             <div>
               <h3>Conferência no Caixa</h3>
-              <span class="modal-subtitle">Identifique cobranças acima da gôndola</span>
+              <span class="modal-subtitle">Compare Cheio, Clube e valor do caixa</span>
             </div>
-            <button id="modal-checkout-close" class="btn-close" aria-label="Fechar">&times;</button>
+            <button id="modal-checkout-close" class="btn-close" aria-label="Fechar" type="button">&times;</button>
           </div>
         </div>
 
         <div class="modal-body">
-          <!-- Comparador Superior -->
-          <div class="cashier-compare-card">
+          <div class="cashier-compare-card triple">
             <div class="compare-col">
-              <span class="compare-title">Gôndola (App)</span>
+              <span class="compare-title">Total Cheio</span>
               <span id="cashier-shelf-total" class="compare-val">R$ 0,00</span>
             </div>
-            <div class="compare-vs">VS</div>
+            <div class="compare-col">
+              <span class="compare-title club">Total Clube</span>
+              <span id="cashier-club-total" class="compare-val club">R$ 0,00</span>
+            </div>
             <div class="compare-col">
               <span class="compare-title">Cobrado no Caixa</span>
               <div class="cashier-input-wrap">
@@ -276,32 +309,26 @@
             </div>
           </div>
 
-          <!-- Alerta de Divergência -->
           <div id="divergence-banner" class="divergence-banner match">
             <span id="divergence-icon">✅</span>
             <div id="divergence-text">Valores conferem perfeitamente!</div>
           </div>
 
           <div id="divergence-tip" class="divergence-tip-box hidden">
-            💡 <strong>Divergência detectada!</strong> Toque no item abaixo que você suspeita que passou mais caro para confrontar com a gôndola e reclamar com o operador.
+            💡 <strong>Diferença detectada!</strong> Confira o item abaixo ou peça ao operador para aplicar o Clube/corrigir o preço.
           </div>
 
-          <!-- Lista de Itens do Carrinho para Auditoria Item a Item -->
           <div class="audit-header">
-            <h4>Auditar Itens (Preço da Gôndola vs. Caixa):</h4>
-            <span class="audit-subtext">Toque no item para testar ou registrar o preço que passou no leitor</span>
+            <h4>Auditar Itens (Cheio • Clube • Caixa):</h4>
+            <span class="audit-subtext">Toque no item para registrar quanto passou no leitor</span>
           </div>
-          <div id="cashier-audit-list" class="audit-list">
-            <!-- Renderizado via JS -->
-          </div>
+          <div id="cashier-audit-list" class="audit-list"></div>
 
-          <!-- Campo opcional de Nome do Mercado ao Encerrar -->
           <div class="market-name-row">
             <label for="market-input-name" class="market-label">Mercado (opcional):</label>
             <input type="text" id="market-input-name" placeholder="Ex: Pão de Açúcar, Carrefour, Atacadão..." class="market-input">
           </div>
 
-          <!-- Identificação do Membro que está comprando -->
           <div class="market-name-row family-member-row">
             <label for="checkout-member-name" class="market-label">Registrar compra como:</label>
             <div class="member-input-badge-wrap">
@@ -311,13 +338,13 @@
           </div>
 
           <div class="pending-transfer-notice" id="pending-transfer-notice">
-            📌 <span id="pending-transfer-count">0</span> itens pendentes continuarão salvos para a sua próxima compra.
+            📌 <span id="pending-transfer-count">0</span> itens pendentes continuarão salvos para a próxima compra.
           </div>
         </div>
 
         <div class="modal-footer">
           <div class="modal-actions-row">
-            <button id="btn-close-checkout-modal" class="btn-secondary" type="button">Voltar às Compras</button>
+            <button id="btn-close-checkout-modal" class="btn-secondary" type="button">Voltar</button>
             <button id="btn-confirm-and-finish" class="btn-primary" type="button">Finalizar Pagamento</button>
           </div>
         </div>
@@ -334,12 +361,11 @@
               <h3>Contabilidade da Casa 🏠</h3>
               <span id="history-house-subtitle" class="modal-subtitle">Casa: CASA-2026 • Histórico Consolidado</span>
             </div>
-            <button id="modal-history-close" class="btn-close" aria-label="Fechar">&times;</button>
+            <button id="modal-history-close" class="btn-close" aria-label="Fechar" type="button">&times;</button>
           </div>
         </div>
 
         <div class="modal-body">
-          <!-- Painel de Filtro por Mês e Total Geral da Casa -->
           <div class="history-controls-card">
             <div class="month-selector-row">
               <label for="history-month-select" class="month-label">Mês de Referência:</label>
@@ -357,25 +383,19 @@
             </div>
           </div>
 
-          <!-- Resumo por Membro da Família -->
           <div class="family-section-card">
             <div class="family-section-header">
               <h4>Divisão por Familiar</h4>
               <small>Gastos de cada membro no mês selecionado</small>
             </div>
-            <div id="family-breakdown-list" class="family-breakdown-list">
-              <!-- Cards/barras de cada pessoa renderizados via JS -->
-            </div>
+            <div id="family-breakdown-list" class="family-breakdown-list"></div>
           </div>
 
-          <!-- Linha do Tempo Unificada -->
           <div class="timeline-header">
             <h4>Linha do Tempo de Compras</h4>
             <small>Todas as idas ao mercado da família</small>
           </div>
-          <div id="history-items-container" class="history-list">
-            <!-- Renderizado via JS -->
-          </div>
+          <div id="history-items-container" class="history-list"></div>
         </div>
       </div>
     </div>
@@ -390,7 +410,7 @@
               <h3>Perfil e Modo Família 🏠</h3>
               <span class="modal-subtitle">Contabilidade Compartilhada sem Senhas</span>
             </div>
-            <button id="modal-family-close" class="btn-close" aria-label="Fechar">&times;</button>
+            <button id="modal-family-close" class="btn-close" aria-label="Fechar" type="button">&times;</button>
           </div>
         </div>
 
@@ -433,6 +453,7 @@
         </div>
       </div>
     </div>
+
     <!-- Toast de Notificação -->
     <div id="toast" class="toast hidden"></div>
   </div>

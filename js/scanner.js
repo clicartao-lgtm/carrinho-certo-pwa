@@ -1,123 +1,67 @@
-// js/scanner.js - Câmera HD (mira larga sem salvar fotos), pré-processamento 2x por zona, filtro anti-ruído e resumo essencial
+// js/scanner.js - Câmera HD "Fotografa e Continua", OCR passada única (<1s) com Worker persistente,
+// extração por hierarquia visual (bbox) e dupla precificação (Preço Cheio vs Preço com Clube)
 
-const SHELF_ABBREVIATIONS = {
+const ACRONYMS_UPPER = new Set(['TV', 'LG', 'LED', 'OLED', 'QLED', 'HD', 'FHD', 'UHD', '4K', '8K', 'USB', 'HDMI', 'DVD', '5G', 'GB', 'MB', 'TB', 'PH']);
+
+const EXPAND_WORDS = {
   'qj': 'Queijo',
   'queij': 'Queijo',
-  'queijo': 'Queijo',
   'muss': 'Mussarela',
   'muc': 'Mussarela',
   'mussar': 'Mussarela',
-  'mussarela': 'Mussarela',
   'fat': 'Fatiado',
-  'fatiad': 'Fatiado',
   'ral': 'Ralado',
-  'ralad': 'Ralado',
-  'int': 'Integral',
-  'integ': 'Integral',
   'desn': 'Desnatado',
-  'desnat': 'Desnatado',
   'semi': 'Semidesnatado',
-  'semidesn': 'Semidesnatado',
   'arr': 'Arroz',
-  'arz': 'Arroz',
   'feij': 'Feijão',
   'feijao': 'Feijão',
   'req': 'Requeijão',
   'requeij': 'Requeijão',
   'requeijao': 'Requeijão',
   'pres': 'Presunto',
-  'presunt': 'Presunto',
   'marg': 'Margarina',
   'mant': 'Manteiga',
   'det': 'Detergente',
   'deterg': 'Detergente',
   'liq': 'Líquido',
-  'liquido': 'Líquido',
   'sab': 'Sabão',
   'sabao': 'Sabão',
   'sabon': 'Sabonete',
   'cond': 'Condensado',
-  'condens': 'Condensado',
-  'molh': 'Molho',
-  'ext': 'Extrato',
-  'extr': 'Extrato',
-  'refr': 'Refrigerante',
   'refrig': 'Refrigerante',
-  'cer': 'Cerveja',
-  'cerv': 'Cerveja',
   'choc': 'Chocolate',
   'bisc': 'Biscoito',
-  'bol': 'Bolacha',
   'mac': 'Macarrão',
-  'marr': 'Macarrão',
   'macarrao': 'Macarrão',
-  'far': 'Farinha',
   'acuc': 'Açúcar',
   'acucar': 'Açúcar',
   'caf': 'Café',
   'cafe': 'Café',
   'iog': 'Iogurte',
-  'cen': 'Cenoura',
-  'bat': 'Batata',
-  'tom': 'Tomate',
-  'ceb': 'Cebola',
-  'alf': 'Alface',
-  'ban': 'Banana',
-  'maca': 'Maçã',
-  'carn': 'Carne',
-  'frang': 'Frango',
-  'peit': 'Peito',
-  'lav': 'Lavar',
   'amaci': 'Amaciante',
-  'amac': 'Amaciante',
   'desinf': 'Desinfetante',
-  'pap': 'Papel',
   'hig': 'Higiênico',
-  'higienico': 'Higiênico',
-  'crem': 'Creme',
   'trad': 'Tradicional',
-  'tradic': 'Tradicional',
   'acai': 'Açaí',
-  'morang': 'Morango',
-  'baun': 'Baunilha',
-  'nat': 'Natural',
-  'esp': 'Especial',
-  'conc': 'Concentrado',
-  'neut': 'Neutro',
-  'alc': 'Álcool',
   'alcool': 'Álcool',
   'agua': 'Água',
   'oleo': 'Óleo',
   'pao': 'Pão',
   'limao': 'Limão',
-  'mamao': 'Mamão',
   'maracuja': 'Maracujá',
-  'guarana': 'Guaraná',
-  'pessego': 'Pêssego',
-  'po': 'Pó',
-  'leite': 'Leite'
+  'guarana': 'Guaraná'
 };
 
-// Termos de sistema, atacarejo, embalagem genérica e promoções descartados do nome essencial
-const SHELF_NOISE_WORDS = new Set([
-  'supermercado', 'mercado', 'hiper', 'hipermercado', 'atacado', 'atac', 'atacarejo',
-  'varejo', 'oferta', 'promo', 'promocao', 'promocional', 'clube', 'desconto', 'desc',
-  'leve', 'pague', 'gratis', 'economize', 'imperdivel', 'especialidade',
-  'preco', 'valor', 'val', 'validade', 'venc', 'vencimento', 'fab', 'fabricacao',
-  'lote', 'cod', 'codigo', 'sku', 'ean', 'plu', 'ncm', 'barra', 'barras', 'ref',
-  'un', 'und', 'unid', 'unidade', 'unidades', 'pc', 'pct', 'pcte', 'pacote',
-  'cx', 'caixa', 'fd', 'fardo', 'dp', 'display', 'tp', 'pet', 'vd', 'vidro',
-  'lt', 'lata', 'env', 'envelope', 'pot', 'pote', 'bd', 'bandeja', 'sc', 'saco',
-  'emb', 'embalagem', 'total', 'subtotal', 'por', 'para', 'nac', 'imp', 'ind',
-  'ltda', 'sa', 'uht', 'produto', 'item', 'sabor', 'tipo', 'marca', 'div', 'varios',
-  'quilo', 'litro', 'litros', 'gramas'
-]);
+// Termos de rodapé, varejo, sistema, rótulos de preço e impostos descartados da descrição essencial
+const FOOTER_NOISE_RE = /\b(?:varejo|atacado|atacarejo|credifato|credfato|crediario|validade|val\.|venc\.?|vencimento|limite|maximo|oferta|promo|promocao|clube|fidelidade|cart[aã]o|normal|cheio|desconto|economize|economia|exclusivo|vip|cliente|impostos?|ibpt|tributos?|unidade\s*r?\$|pre[cç]o\s*ref|cod\.?|c[oó]d\.?|sku|ean|lote|plu|ncm|supermercado|hipermercado|mercado)\b/gi;
 
-const CONNECTORS = new Set(['de', 'da', 'do', 'das', 'dos', 'com', 'e', 'em', 'sem', 'ao', 'a', 'o']);
-const VOWELLESS_WHITELIST = new Set(['qj', 'kg', 'g', 'mg', 'ml', 'l', 'lt', 'tp', 'cx', 'pct', 'br', '100%']);
+// Contextos locais de preço que devem ser IGNORADOS (parcelamento, ref unitária, impostos)
+const IGNORE_PRICE_CONTEXT_RE = /(?:\b\d{1,2}\s*[xX]\b|\b[xX]\s*de\b|parcela|sem\s*juros|c\/\s*juros|juros|impostos?|ibpt|tributos?|aprox\.?|lei\s*12|unidade\s*r?\$|pre[cç]o\s*ref|ref\.?\s*r?\$|por\s*kg|p\/\s*kg|\/\s*kg|\/\s*quilo|\bkg\b|por\s*litro|p\/\s*litro|\/\s*litro|\/\s*lt\b|\/\s*l\b|\/\s*100\s*g|\/\s*100\s*ml|\/\s*g\b|\/\s*ml\b|\blitro\b)/i;
 
-// Expressão para identificar preços de referência/atacado que devem ser ignorados
-const REFERENCE_PRICE_CONTEXT_RE = /\b(?:por\s*kg|p\/\s*kg|\/\s*kg|\/\s*quilo|quilo|p\/\s*l\b|\/\s*l\b|\/\s*lt|\/\s*litro|por\s*litro|p\/\s*litro|\/\s*100\s*g|100\s*g\b|\/\s*100\s*ml|\/\s*g\b|\/\s*ml\b|atacado|atac\b|a\s*partir|caixa\s*c\/|fardo|levando\s+\d|acima\s+de\s+\d)/i;
+// Contextos que identificam Preço com Clube vs Preço Cheio/Normal
+const CLUB_PRICE_CONTEXT_RE = /\b(?:clube|cliente\s+clube|fidelidade|meu\s+\w+|app|cart[aã]o|vip|desc(?:onto)?\s+clube|com\s+clube|exclusivo)\b/i;
+const FULL_PRICE_CONTEXT_RE = /\b(?:cheio|normal|sem\s+clube|n[aã]o\s+s[oó]cio|de\s+r?\$|varejo|tradicional)\b/i;
 
 export const Scanner = {
   stream: null,
@@ -126,56 +70,93 @@ export const Scanner = {
   statusEl: null,
   isScanning: false,
   tesseractWorker: null,
-  tesseractLoading: false,
-  lastCaptureRatio: { topSplit: 0.42, bottomStart: 0.35 },
+  workerPromise: null,
+  onStateChange: null,
 
-  init({ video, canvas, status }) {
+  init({ video, canvas, status, onStateChange = null }) {
     this.videoEl = video;
     this.canvasEl = canvas;
     this.statusEl = status;
+    this.onStateChange = onStateChange;
   },
 
-  // Inicia a câmera HD com foco contínuo (sem salvar fotos em galeria)
+  notifyState(active, statusText = null) {
+    this.isScanning = active;
+    if (statusText && this.statusEl) {
+      this.statusEl.textContent = statusText;
+    }
+    if (typeof this.onStateChange === 'function') {
+      this.onStateChange(active);
+    }
+  },
+
+  // Pré-aquece uma única instância persistente do Worker Tesseract ('por', PSM 11)
+  warmupWorker() {
+    if (this.tesseractWorker) return Promise.resolve(this.tesseractWorker);
+    if (this.workerPromise) return this.workerPromise;
+    if (!navigator.onLine && !window.Tesseract) return Promise.resolve(null);
+
+    this.workerPromise = (async () => {
+      try {
+        if (!window.Tesseract) {
+          await new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+            script.onload = resolve;
+            script.onerror = reject;
+            document.head.appendChild(script);
+          });
+        }
+        if (window.Tesseract) {
+          const worker = await window.Tesseract.createWorker('por');
+          await worker.setParameters({
+            tessedit_pageseg_mode: '11',
+            preserve_interword_spaces: '1'
+          });
+          this.tesseractWorker = worker;
+          return worker;
+        }
+      } catch (err) {
+        console.warn('Worker OCR indisponível no momento:', err);
+        this.workerPromise = null;
+      }
+      return null;
+    })();
+
+    return this.workerPromise;
+  },
+
+  // Inicia câmera HD com foco contínuo e pré-aquece OCR
   async startCamera() {
     try {
-      if (this.stream) {
-        this.stream.getTracks().forEach(track => track.stop());
-        this.stream = null;
-      }
-
-      if (this.statusEl) this.statusEl.textContent = 'Iniciando câmera HD...';
-
-      const hdConstraints = {
-        video: {
-          facingMode: { ideal: 'environment' },
-          width: { ideal: 1920 },
-          height: { ideal: 1080 }
-        },
-        audio: false
-      };
+      this.stopCameraStreamOnly();
+      if (this.statusEl) this.statusEl.textContent = 'Ativando câmera...';
 
       try {
-        this.stream = await navigator.mediaDevices.getUserMedia(hdConstraints);
-      } catch (hdErr) {
-        // Fallback seguro caso o aparelho não aceite resolução HD ideal
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          },
+          audio: false
+        });
+      } catch (_) {
         this.stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' } },
           audio: false
         });
       }
 
-      // Solicita foco contínuo quando suportado pela lente do aparelho
-      const videoTrack = this.stream.getVideoTracks()[0];
-      if (videoTrack && typeof videoTrack.getCapabilities === 'function') {
+      const track = this.stream.getVideoTracks()[0];
+      if (track && typeof track.getCapabilities === 'function') {
         try {
-          const caps = videoTrack.getCapabilities();
+          const caps = track.getCapabilities();
           if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
-            await videoTrack.applyConstraints({
-              advanced: [{ focusMode: 'continuous' }]
-            });
+            await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
           }
-        } catch (focusErr) {
-          // Alguns dispositivos reportam capability mas ignoram applyConstraints; segue normalmente
+        } catch (_) {
+          // Segue com foco padrão caso não suportado
         }
       }
 
@@ -184,21 +165,18 @@ export const Scanner = {
         await this.videoEl.play();
       }
 
-      this.isScanning = true;
-      if (this.statusEl) this.statusEl.textContent = 'Alinhe Nome no topo e R$ no centro';
+      // Pré-aquece o worker em segundo plano sem bloquear a UI
+      this.warmupWorker();
+      this.notifyState(true, 'Alinhe o título no topo e o R$ abaixo');
       return true;
     } catch (err) {
       console.warn('Câmera indisponível ou permissão negada:', err);
-      if (this.statusEl) {
-        this.statusEl.textContent = 'Câmera indisponível. Digite no teclado.';
-      }
+      this.notifyState(false, 'Câmera pausada ou sem permissão');
       return false;
     }
   },
 
-  // Encerra a câmera e descarta o stream de vídeo e buffer da memória
-  stopCamera() {
-    this.isScanning = false;
+  stopCameraStreamOnly() {
     if (this.stream) {
       this.stream.getTracks().forEach(track => track.stop());
       this.stream = null;
@@ -206,36 +184,33 @@ export const Scanner = {
     if (this.videoEl) {
       this.videoEl.srcObject = null;
     }
-    this.clearCanvasMemory();
   },
 
-  clearCanvasMemory(extraCanvas = null) {
-    if (extraCanvas) {
-      const eCtx = extraCanvas.getContext('2d');
-      if (eCtx) eCtx.clearRect(0, 0, extraCanvas.width, extraCanvas.height);
-      extraCanvas.width = 0;
-      extraCanvas.height = 0;
-    }
+  // Pausa/libera imediatamente o hardware da câmera e limpa buffers de memória
+  stopCamera(statusText = 'Câmera em pausa') {
+    this.stopCameraStreamOnly();
+    this.clearCanvasMemory();
+    this.notifyState(false, statusText);
+  },
+
+  clearCanvasMemory() {
     if (!this.canvasEl) return;
     const ctx = this.canvasEl.getContext('2d');
-    if (ctx) {
-      ctx.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
-    }
+    if (ctx) ctx.clearRect(0, 0, this.canvasEl.width, this.canvasEl.height);
     this.canvasEl.width = 0;
     this.canvasEl.height = 0;
   },
 
-  // Mapeia exatamente a área visível da mira larga sobre a resolução real do vídeo (compensando object-fit: cover)
+  // Mapeia exatamente a mira visível para a resolução do vídeo (object-fit: cover)
   computeReticleSourceCrop(video) {
     const vWidth = video.videoWidth || 1280;
     const vHeight = video.videoHeight || 720;
 
-    const reticleEl = document.querySelector('.aim-reticle.label-reticle') || document.querySelector('.aim-reticle');
+    const reticleEl = document.querySelector('.aim-reticle');
     const videoRect = video.getBoundingClientRect();
 
     if (reticleEl && videoRect.width > 0 && videoRect.height > 0) {
       const retRect = reticleEl.getBoundingClientRect();
-      // object-fit: cover escala pelo maior fator para preencher o container
       const scale = Math.max(videoRect.width / vWidth, videoRect.height / vHeight);
       const renderedW = vWidth * scale;
       const renderedH = vHeight * scale;
@@ -253,16 +228,18 @@ export const Scanner = {
       return { cropX, cropY, cropWidth, cropHeight };
     }
 
-    // Fallback proporcional à mira larga (90% largura x 56% altura)
     const cropWidth = Math.floor(vWidth * 0.90);
-    const cropHeight = Math.floor(vHeight * 0.56);
-    const cropX = Math.floor((vWidth - cropWidth) / 2);
-    const cropY = Math.floor((vHeight - cropHeight) / 2);
-    return { cropX, cropY, cropWidth, cropHeight };
+    const cropHeight = Math.floor(vHeight * 0.60);
+    return {
+      cropX: Math.floor((vWidth - cropWidth) / 2),
+      cropY: Math.floor((vHeight - cropHeight) / 2),
+      cropWidth,
+      cropHeight
+    };
   },
 
-  // Captura o quadro colorido bruto apenas dentro da área da mira larga em memória
-  captureReticleFrame() {
+  // Captura o quadro na memória (máx 900px de largura), aplica cinza/alto contraste p/ etiquetas brancas, amarelas e laranjas
+  captureAndPreprocessFrame() {
     if (!this.videoEl || !this.canvasEl || !this.stream) return null;
 
     const video = this.videoEl;
@@ -271,480 +248,504 @@ export const Scanner = {
     if (!ctx) return null;
 
     const { cropX, cropY, cropWidth, cropHeight } = this.computeReticleSourceCrop(video);
-    canvas.width = cropWidth;
-    canvas.height = cropHeight;
 
-    ctx.drawImage(video, cropX, cropY, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
-    return canvas;
-  },
+    // Redimensiona mantendo proporção para no máximo 900px de largura (processamento < 1s)
+    const maxW = 900;
+    const scale = cropWidth > maxW ? (maxW / cropWidth) : 1;
+    const dstW = Math.max(80, Math.round(cropWidth * scale));
+    const dstH = Math.max(50, Math.round(cropHeight * scale));
 
-  // Pré-processamento em canvas offscreen por zona: upscale 2x + escala de cinza + contraste adaptativo + nitidez
-  preprocessZoneCanvas(sourceCanvas, yStartRatio, yEndRatio) {
-    const srcW = sourceCanvas.width;
-    const srcH = sourceCanvas.height;
-    const sy = Math.max(0, Math.floor(srcH * yStartRatio));
-    const ey = Math.min(srcH, Math.ceil(srcH * yEndRatio));
-    const sh = Math.max(16, ey - sy);
-
-    // Upscale de 2x para melhorar legibilidade de letras pequenas e reduzir serrilhado
-    const scale = 2;
-    const dstW = Math.min(srcW * scale, 2400);
-    const dstH = Math.min(sh * scale, 1400);
-
-    const offCanvas = document.createElement('canvas');
-    offCanvas.width = dstW;
-    offCanvas.height = dstH;
-    const ctx = offCanvas.getContext('2d', { willReadFrequently: true });
+    canvas.width = dstW;
+    canvas.height = dstH;
 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(sourceCanvas, 0, sy, srcW, sh, 0, 0, dstW, dstH);
+    ctx.drawImage(video, cropX, cropY, cropWidth, cropHeight, 0, 0, dstW, dstH);
 
+    // Escala de cinza otimizada para fundo branco, amarelo e laranja promocional + alto contraste adaptativo
     const imgData = ctx.getImageData(0, 0, dstW, dstH);
     const data = imgData.data;
     const totalPixels = dstW * dstH;
     const gray = new Uint8ClampedArray(totalPixels);
-    const histogram = new Uint32Array(256);
+    const hist = new Uint32Array(256);
 
-    // 1. Escala de cinza (luminância perceptual)
     for (let p = 0, i = 0; p < totalPixels; p++, i += 4) {
-      const lum = Math.round(data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114);
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      // Pondera max(R, G) para manter fundos amarelos e laranjas claros e preservar letras escuras
+      const lum = Math.round(0.45 * Math.max(r, g) + 0.35 * g + 0.20 * b);
       gray[p] = lum;
-      histogram[lum]++;
+      hist[lum]++;
     }
 
-    // 2. Normalização adaptativa de contraste (percentis 4% e 92% para atenuar reflexos plásticos)
+    // Percentis 4% e 88% para normalizar brilho e contraste em passada única
     const lowTarget = Math.floor(totalPixels * 0.04);
-    const highTarget = Math.floor(totalPixels * 0.92);
+    const highTarget = Math.floor(totalPixels * 0.88);
     let acc = 0;
     let pLow = 0;
     let pHigh = 255;
 
     for (let v = 0; v < 256; v++) {
-      acc += histogram[v];
-      if (acc >= lowTarget) {
-        pLow = v;
-        break;
-      }
+      acc += hist[v];
+      if (acc >= lowTarget) { pLow = v; break; }
     }
     acc = 0;
     for (let v = 0; v < 256; v++) {
-      acc += histogram[v];
-      if (acc >= highTarget) {
-        pHigh = v;
-        break;
-      }
+      acc += hist[v];
+      if (acc >= highTarget) { pHigh = v; break; }
     }
 
-    const span = Math.max(30, pHigh - pLow);
-    const stretched = new Uint8ClampedArray(totalPixels);
-    for (let p = 0; p < totalPixels; p++) {
-      // Mapeia [pLow..pHigh] -> [0..255] com leve curva-S para destacar texto escuro em fundo claro
+    const span = Math.max(28, pHigh - pLow);
+    for (let p = 0, i = 0; p < totalPixels; p++, i += 4) {
       let norm = ((gray[p] - pLow) * 255) / span;
       if (norm < 0) norm = 0;
-      if (norm > 255) norm = 255;
-      // Aumenta contraste ao redor do ponto médio (135) sem binarizar de forma destrutiva
-      const boosted = 128 + (norm - 128) * 1.35;
-      stretched[p] = boosted < 0 ? 0 : boosted > 255 ? 255 : boosted;
-    }
+      else if (norm > 255) norm = 255;
 
-    // 3. Filtro de nitidez (Unsharp / Sharpen 3x3 suave)
-    const sharpened = new Uint8ClampedArray(stretched);
-    for (let y = 1; y < dstH - 1; y++) {
-      const row = y * dstW;
-      for (let x = 1; x < dstW - 1; x++) {
-        const idx = row + x;
-        const val =
-          stretched[idx] * 2.6 -
-          0.4 * (stretched[idx - 1] + stretched[idx + 1] + stretched[idx - dstW] + stretched[idx + dstW]);
-        sharpened[idx] = val < 0 ? 0 : val > 255 ? 255 : val;
-      }
-    }
+      // Contraste alto suave ao redor de 132 mantendo traços finos inteiros
+      let contrasted = 128 + (norm - 128) * 1.45;
+      if (contrasted < 0) contrasted = 0;
+      else if (contrasted > 255) contrasted = 255;
 
-    for (let p = 0, i = 0; p < totalPixels; p++, i += 4) {
-      const v = sharpened[p];
-      data[i] = v;
-      data[i + 1] = v;
-      data[i + 2] = v;
-      data[i + 3] = 255;
+      data[i] = contrasted;
+      data[i + 1] = contrasted;
+      data[i + 2] = contrasted;
     }
 
     ctx.putImageData(imgData, 0, 0);
-    return offCanvas;
+    return canvas;
   },
 
-  // Carrega Tesseract.js sob demanda com suporte a português
-  async ensureTesseractWorker() {
-    if (this.tesseractWorker) return this.tesseractWorker;
-    if (this.tesseractLoading || !navigator.onLine) return null;
+  // Captura frame e LIBERA o stream de vídeo imediatamente (Fluxo Fotografa e Continua)
+  async captureAndReadOnce() {
+    const canvas = this.captureAndPreprocessFrame();
+    // Pausa/libera imediatamente o stream após o clique para economizar bateria
+    this.stopCameraStreamOnly();
+    this.notifyState(false, 'Processando etiqueta...');
 
-    this.tesseractLoading = true;
-    try {
-      if (!window.Tesseract) {
-        await new Promise((resolve, reject) => {
-          const script = document.createElement('script');
-          script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
-          script.onload = resolve;
-          script.onerror = reject;
-          document.head.appendChild(script);
-        });
-      }
-      if (window.Tesseract) {
-        const worker = await window.Tesseract.createWorker('por');
-        this.tesseractWorker = worker;
-        return worker;
-      }
-    } catch (err) {
-      console.warn('OCR local via Tesseract indisponível offline:', err);
-    } finally {
-      this.tesseractLoading = false;
+    if (!canvas) {
+      this.notifyState(false, 'Câmera não estava pronta');
+      return { name: '', precoCheio: null, precoClube: null, lowConfidenceName: true };
     }
-    return null;
-  },
-
-  // Executa OCR em uma zona pré-processada retornando linhas estruturadas com altura/confiança
-  async recognizeZone(zoneCanvas) {
-    const items = [];
-    let confidence = 100;
-    let rawText = '';
-
-    // 1. Shape Detection API nativa (instantânea, offline, traz boundingBox)
-    if ('TextDetector' in window) {
-      try {
-        const detector = new window.TextDetector();
-        const detected = await detector.detect(zoneCanvas);
-        if (detected && detected.length > 0) {
-          // Ordena de cima para baixo
-          detected.sort((a, b) => (a.boundingBox?.y || 0) - (b.boundingBox?.y || 0));
-          for (const block of detected) {
-            const val = (block.rawValue || '').trim();
-            if (val) {
-              val.split('\n').forEach(sub => {
-                const lineText = sub.trim();
-                if (lineText) {
-                  items.push({
-                    text: lineText,
-                    height: block.boundingBox ? block.boundingBox.height : 20,
-                    y: block.boundingBox ? block.boundingBox.y : 0,
-                    confidence: 80
-                  });
-                }
-              });
-            }
-          }
-          rawText = items.map(it => it.text).join('\n');
-        }
-      } catch (detectorErr) {
-        console.warn('TextDetector nativo falhou, tentando Tesseract:', detectorErr);
-      }
-    }
-
-    // 2. Fallback: Tesseract.js (se TextDetector não retornou nada)
-    if (items.length === 0) {
-      const worker = await this.ensureTesseractWorker();
-      if (worker) {
-        const { data } = await worker.recognize(zoneCanvas);
-        rawText = (data?.text || '').trim();
-        confidence = typeof data?.confidence === 'number' ? data.confidence : 70;
-
-        if (Array.isArray(data?.lines) && data.lines.length > 0) {
-          for (const line of data.lines) {
-            const lineText = (line.text || '').trim();
-            if (lineText) {
-              const h = line.bbox ? (line.bbox.y1 - line.bbox.y0) : 20;
-              const y = line.bbox ? line.bbox.y0 : 0;
-              items.push({
-                text: lineText,
-                height: h,
-                y,
-                confidence: typeof line.confidence === 'number' ? line.confidence : confidence
-              });
-            }
-          }
-        } else if (rawText) {
-          rawText.split('\n').forEach((lineText, idx) => {
-            const trimmed = lineText.trim();
-            if (trimmed) {
-              items.push({ text: trimmed, height: 20, y: idx * 24, confidence });
-            }
-          });
-        }
-      }
-    }
-
-    return { items, rawText, confidence, canvasHeight: zoneCanvas.height };
-  },
-
-  // Extrai o preço unitário principal da zona central/inferior (ignorando /kg, /litro e atacado)
-  extractMainPriceFromZone(zoneResult) {
-    const items = zoneResult?.items || [];
-    if (items.length === 0) return null;
-
-    const priceWithCurrencyRe = /R\$\s*(\d{1,4}[.,]\d{2})/gi;
-    const priceDecimalRe = /\b(\d{1,4}[.,]\d{2})\b/g;
-    const priceSpacedRe = /\b(\d{1,3})\s+(\d{2})\b/g;
-    const candidates = [];
-
-    for (const item of items) {
-      const line = item.text;
-      // Ignora qualquer linha com contexto de preço de referência por peso/volume ou atacado
-      if (REFERENCE_PRICE_CONTEXT_RE.test(line)) continue;
-
-      const boxHeight = item.height || 20;
-      const itemConf = item.confidence ?? 70;
-
-      // 1. Prioridade máxima: com símbolo R$
-      let m;
-      priceWithCurrencyRe.lastIndex = 0;
-      while ((m = priceWithCurrencyRe.exec(line)) !== null) {
-        const val = parseFloat(m[1].replace(',', '.'));
-        if (!isNaN(val) && val >= 0.05 && val < 3000) {
-          candidates.push({ val, score: boxHeight * 2.2 + 40 + itemConf * 0.2 });
-        }
-      }
-
-      // 2. Prioridade alta: decimal claro X,XX ou X.XX
-      priceDecimalRe.lastIndex = 0;
-      while ((m = priceDecimalRe.exec(line)) !== null) {
-        // Ignora se vier imediatamente antes de /kg, /l, /g, /ml
-        const after = line.slice(m.index + m[0].length, m.index + m[0].length + 8);
-        if (/^\s*\/\s*(?:kg|g|gr|l|lt|ml)/i.test(after)) continue;
-
-        const val = parseFloat(m[1].replace(',', '.'));
-        if (!isNaN(val) && val >= 0.05 && val < 3000) {
-          candidates.push({ val, score: boxHeight * 1.6 + 15 + itemConf * 0.15 });
-        }
-      }
-
-      // 3. Prioridade secundária: inteiros separados de centavos por espaço em fonte gigante (ex: "14 90")
-      if (!/\d{4,}/.test(line)) {
-        priceSpacedRe.lastIndex = 0;
-        while ((m = priceSpacedRe.exec(line)) !== null) {
-          const val = parseFloat(`${m[1]}.${m[2]}`);
-          if (!isNaN(val) && val >= 0.10 && val < 500) {
-            candidates.push({ val, score: boxHeight * 1.1 + itemConf * 0.1 });
-          }
-        }
-      }
-    }
-
-    if (candidates.length === 0) return null;
-    candidates.sort((a, b) => b.score - a.score);
-    return candidates[0].val;
-  },
-
-  // Limpa ruído de OCR, normaliza abreviações e condensa descrição apenas ao essencial (produto + variação/sabor + medida)
-  extractEssentialNameFromZone(zoneResult) {
-    const items = zoneResult?.items || [];
-    const rawText = (zoneResult?.rawText || '').trim();
-    const overallConf = zoneResult?.confidence ?? 70;
-
-    if (!rawText || overallConf < 35) {
-      return { name: '', lowConfidence: true };
-    }
-
-    // Junta linhas da zona superior preservando ordem de leitura
-    const joined = items.length > 0
-      ? items.map(it => it.text).join(' ')
-      : rawText.replace(/\n+/g, ' ');
-
-    // Passo 1: remove preços, datas, códigos prefixados, EANs/SKUs e símbolos espúrios de reflexo
-    let sanitized = joined
-      .replace(/R\$\s*\d+[.,]?\d*/gi, ' ')
-      .replace(/\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b/g, ' ')
-      .replace(/\b(?:cod|cód|sku|ean|plu|lote|ref|ncm|nf)\s*[:.#-]?\s*[a-z0-9-]+\b/gi, ' ')
-      .replace(/\b\d+\s*(?:un|und|unid|unidade|unidades|pct|pcte|cx|fd|fardo)\b/gi, ' ')
-      // Remove números longos (EAN/SKU >= 4 dígitos) que não estejam ligados a medida
-      .replace(/\b\d{4,14}(?!\s*(?:kg|g|gr|mg|ml|lt|l)\b)\b/gi, ' ')
-      // Padroniza medidas coladas ou espaçadas ("500 ml" -> "500ml", "1 L" -> "1L", "1,5 l" -> "1.5L")
-      .replace(/\b(\d+(?:[.,]\d+)?)\s*(kg|gr|g|mg|ml|lt|l)\b/gi, (_, num, unit) => {
-        const cleanNum = num.replace(',', '.');
-        const u = unit.toLowerCase();
-        if (u === 'l' || u === 'lt') return `${cleanNum}L`;
-        if (u === 'gr') return `${cleanNum}g`;
-        return `${cleanNum}${u}`;
-      })
-      // Remove caracteres espúrios de OCR
-      .replace(/[^a-zA-Z0-9áéíóúâêîôûãõçÁÉÍÓÚÂÊÎÔÛÃÕÇ%.\s-]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-    if (!sanitized) return { name: '', lowConfidence: true };
-
-    const rawTokens = sanitized.split(' ').filter(Boolean);
-    let droppedNoiseCount = 0;
-    const essentialWords = [];
-    const seenNormalized = new Set();
-    let mainMeasure = '';
-
-    const measureTokenRe = /^\d+(?:\.\d+)?(?:kg|g|mg|ml|L)$/i;
-
-    for (const rawTok of rawTokens) {
-      const tok = rawTok.replace(/^[.-]+|[.-]+$/g, '');
-      if (!tok) continue;
-
-      // Detecta medida principal (ex: 1L, 500ml, 200g, 1kg)
-      if (measureTokenRe.test(tok)) {
-        if (!mainMeasure) {
-          mainMeasure = tok.endsWith('l') && !tok.endsWith('ml') ? tok.slice(0, -1) + 'L' : tok;
-        }
-        continue;
-      }
-
-      // Remove números puros soltos (códigos curtos, páginas, etc.)
-      if (/^\d+(?:[.,]\d+)?$/.test(tok)) {
-        droppedNoiseCount++;
-        continue;
-      }
-
-      const norm = this.stripAccents(tok).toLowerCase();
-
-      // Ignora ruído de gôndola / embalagem / sistema
-      if (SHELF_NOISE_WORDS.has(norm)) {
-        continue;
-      }
-
-      // Ignora letras repetidas (ex: llll, iiii, xxxx) ou símbolos colados
-      if (/(.)\1{2,}/.test(norm)) {
-        droppedNoiseCount++;
-        continue;
-      }
-
-      // Ignora tokens que misturam dígitos e letras aleatoriamente (ruído de reflexo, ex: a1b2c)
-      if (/\d/.test(norm) && /[a-z]/.test(norm) && !/^(?:\d+%|\d+em\d+|zero|\d+(?:kg|g|mg|ml|l))$/.test(norm)) {
-        droppedNoiseCount++;
-        continue;
-      }
-
-      // Ignora tokens de 1 caractere que não sejam conectores válidos em posição útil
-      if (norm.length === 1 && !CONNECTORS.has(norm)) {
-        droppedNoiseCount++;
-        continue;
-      }
-
-      // Ignora palavras de >=2 letras sem nenhuma vogal (a menos que estejam na whitelist ou mapa)
-      const hasVowel = /[aeiouy]/.test(norm);
-      if (norm.length >= 2 && !hasVowel && !VOWELLESS_WHITELIST.has(norm) && !SHELF_ABBREVIATIONS[norm]) {
-        droppedNoiseCount++;
-        continue;
-      }
-
-      // Expande abreviação conhecida ou restaura acentuação/caixa
-      let displayWord = SHELF_ABBREVIATIONS[norm];
-      if (!displayWord) {
-        if (CONNECTORS.has(norm)) {
-          displayWord = norm;
-        } else {
-          displayWord = tok.charAt(0).toUpperCase() + tok.slice(1).toLowerCase();
-        }
-      }
-
-      const dedupKey = this.stripAccents(displayWord).toLowerCase();
-      if (!CONNECTORS.has(dedupKey) && seenNormalized.has(dedupKey)) {
-        continue;
-      }
-      seenNormalized.add(dedupKey);
-      essentialWords.push(displayWord);
-    }
-
-    // Remove conectores soltos no início ou fim
-    while (essentialWords.length > 0 && CONNECTORS.has(essentialWords[0].toLowerCase())) {
-      essentialWords.shift();
-    }
-    while (essentialWords.length > 0 && CONNECTORS.has(essentialWords[essentialWords.length - 1].toLowerCase())) {
-      essentialWords.pop();
-    }
-
-    // Avalia confiança/qualidade para não preencher lixo no input
-    const meaningfulWords = essentialWords.filter(w => !CONNECTORS.has(w.toLowerCase()) && w.length >= 3);
-    const totalConsidered = meaningfulWords.length + droppedNoiseCount;
-    const noiseRatio = totalConsidered > 0 ? droppedNoiseCount / totalConsidered : 1;
-
-    if (meaningfulWords.length === 0 || (noiseRatio > 0.6 && meaningfulWords.length < 2)) {
-      return { name: '', lowConfidence: true };
-    }
-
-    // Condensa para o essencial: até 4 palavras principais (+ conectores entre elas) + medida principal
-    const condensed = [];
-    let nonConnectorCount = 0;
-    for (const w of essentialWords) {
-      const isConn = CONNECTORS.has(w.toLowerCase());
-      if (!isConn) nonConnectorCount++;
-      if (nonConnectorCount > 4) break;
-      condensed.push(w);
-    }
-    while (condensed.length > 0 && CONNECTORS.has(condensed[condensed.length - 1].toLowerCase())) {
-      condensed.pop();
-    }
-
-    let finalName = condensed.join(' ');
-    if (mainMeasure) {
-      finalName = finalName ? `${finalName} ${mainMeasure}` : '';
-    }
-
-    if (finalName.length < 3) {
-      return { name: '', lowConfidence: true };
-    }
-
-    return { name: finalName, lowConfidence: false };
-  },
-
-  stripAccents(text) {
-    if (!text) return '';
-    return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  },
-
-  // Pipeline completo em duas zonas com pré-processamento 2x e limpeza imediata de memória
-  async extractLabelAndPriceFromCanvas(canvas) {
-    let topZoneCanvas = null;
-    let bottomZoneCanvas = null;
 
     try {
-      // Zona Superior (0%..44%): dedicada à descrição/nome do produto
-      topZoneCanvas = this.preprocessZoneCanvas(canvas, 0.0, 0.44);
-      // Zona Central/Inferior (35%..100%): dedicada ao preço unitário principal
-      bottomZoneCanvas = this.preprocessZoneCanvas(canvas, 0.35, 1.0);
-
-      const topOcr = await this.recognizeZone(topZoneCanvas);
-      const bottomOcr = await this.recognizeZone(bottomZoneCanvas);
-
-      const { name, lowConfidence } = this.extractEssentialNameFromZone(topOcr);
-      const price = this.extractMainPriceFromZone(bottomOcr);
-
-      return {
-        name,
-        price,
-        lowConfidenceName: lowConfidence,
-        rawText: `${topOcr.rawText}\n---\n${bottomOcr.rawText}`.trim()
-      };
+      const ocrData = await this.recognizeSinglePass(canvas);
+      const result = this.parseStructuredLabel(ocrData, canvas.height);
+      this.notifyState(false, 'Câmera em pausa');
+      return result;
     } catch (err) {
-      console.warn('Erro ao processar leitura da etiqueta:', err);
-      return { name: '', price: null, lowConfidenceName: true, rawText: '' };
+      console.warn('Erro na leitura OCR:', err);
+      this.notifyState(false, 'Câmera em pausa');
+      return { name: '', precoCheio: null, precoClube: null, lowConfidenceName: true };
     } finally {
-      // Descarta imediatamente todos os quadros da memória (zero fotos salvas)
-      this.clearCanvasMemory(topZoneCanvas);
-      this.clearCanvasMemory(bottomZoneCanvas);
       this.clearCanvasMemory();
     }
   },
 
-  // Interpreta texto bruto direto (mantido como helper utilitário)
-  parseLabelAndPrice(rawText) {
-    if (!rawText) return { name: '', price: null, rawText: '' };
-    const lines = rawText.replace(/\r/g, '').split('\n').map(l => l.trim()).filter(Boolean);
-    const items = lines.map((text, idx) => ({ text, height: 24, y: idx * 28, confidence: 80 }));
-    const { name } = this.extractEssentialNameFromZone({ items, rawText, confidence: 80 });
-    const price = this.extractMainPriceFromZone({ items });
-    return { name, price, rawText };
+  // Passada única: executa Tesseract.recognize() UMA única vez extraindo lines e words com bbox
+  async recognizeSinglePass(canvas) {
+    const worker = await this.warmupWorker();
+    if (worker) {
+      const { data } = await worker.recognize(canvas);
+      const lines = Array.isArray(data?.lines)
+        ? data.lines
+            .filter(l => l && l.text && l.text.trim())
+            .map(l => ({
+              text: l.text.trim(),
+              confidence: typeof l.confidence === 'number' ? l.confidence : (data.confidence || 70),
+              bbox: l.bbox || { x0: 0, y0: 0, x1: canvas.width, y1: 24 },
+              words: Array.isArray(l.words) ? l.words : []
+            }))
+        : [];
+
+      // Se Tesseract retornou texto sem array lines populado, cria linhas sintéticas
+      if (lines.length === 0 && data?.text) {
+        data.text.split('\n').map(t => t.trim()).filter(Boolean).forEach((text, i) => {
+          lines.push({
+            text,
+            confidence: data.confidence || 70,
+            bbox: { x0: 0, y0: i * 28, x1: canvas.width, y1: i * 28 + 24 },
+            words: []
+          });
+        });
+      }
+
+      return {
+        text: (data?.text || '').trim(),
+        confidence: typeof data?.confidence === 'number' ? data.confidence : 70,
+        lines
+      };
+    }
+
+    // Fallback offline caso o Tesseract nunca tenha sido carregado em cache
+    if ('TextDetector' in window) {
+      const detector = new window.TextDetector();
+      const blocks = await detector.detect(canvas);
+      const lines = [];
+      for (const b of blocks || []) {
+        const val = (b.rawValue || '').trim();
+        if (!val) continue;
+        const box = b.boundingBox || { x: 0, y: 0, width: canvas.width, height: 24 };
+        lines.push({
+          text: val,
+          confidence: 78,
+          bbox: { x0: box.x, y0: box.y, x1: box.x + box.width, y1: box.y + box.height },
+          words: []
+        });
+      }
+      lines.sort((a, b) => a.bbox.y0 - b.bbox.y0);
+      return { text: lines.map(l => l.text).join('\n'), confidence: 78, lines };
+    }
+
+    return { text: '', confidence: 0, lines: [] };
   },
 
-  // Mantido para retrocompatibilidade
-  async extractPriceFromCanvas(canvas) {
-    const res = await this.extractLabelAndPriceFromCanvas(canvas);
-    return res.price;
+  // Interpreta lines/words + bbox: extrai Preço Cheio, Preço Clube e Descrição Essencial
+  parseStructuredLabel(ocrData, canvasHeight = 300) {
+    const lines = ocrData?.lines || [];
+    const fullRawText = ocrData?.text || '';
+    if (lines.length === 0) {
+      return { name: '', precoCheio: null, precoClube: null, lowConfidenceName: true };
+    }
+
+    const { precoCheio, precoClube } = this.extractPricesWithClub(lines, fullRawText);
+    const { name, lowConfidence } = this.extractHeadlineDescription(lines, canvasHeight, ocrData.confidence);
+
+    return {
+      name,
+      precoCheio,
+      precoClube,
+      lowConfidenceName: lowConfidence
+    };
   },
 
-  // Auxiliar para formatar centavos em moeda brasileira (1498 -> 14,98)
+  // Converte string numérica BR ("1.798,00" ou "24,90" ou "24.90") para float
+  parseBrazilianPriceString(numStr) {
+    if (!numStr) return NaN;
+    if (numStr.includes(',')) {
+      return parseFloat(numStr.replace(/\./g, '').replace(',', '.'));
+    }
+    return parseFloat(numStr);
+  },
+
+  // Extrai Preço Cheio e Preço com Clube com suporte a milhar (ex: 1.798,00) e exclusão de parcelas/ref/impostos
+  extractPricesWithClub(lines, fullRawText) {
+    const candidates = [];
+
+    // Padrão principal com milhar + vírgula ("1.798,00", "24,90") e fallback ponto decimal ("24.90")
+    const brPriceRe = /(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})(?!\d)/gi;
+    const dotPriceRe = /(?:R\$\s*)?(\d{1,3}\.\d{2})(?!\d)/gi;
+    const spacedPriceRe = /\b(\d{1,3})\s+(\d{2})\b/g;
+
+    const hasClubWordOverall = CLUB_PRICE_CONTEXT_RE.test(fullRawText);
+
+    const pushCandidate = (val, lineObj, matchIndex, matchLength, hasCurrency, lineIndex) => {
+      if (isNaN(val) || val < 0.05 || val >= 50000) return;
+
+      const line = lineObj.text || '';
+      // Janela local ao redor do valor para descartar parcelas ("10x de"), ref ("/kg", "unidade R$") e impostos
+      const before = line.slice(Math.max(0, matchIndex - 24), matchIndex);
+      const after = line.slice(matchIndex + matchLength, matchIndex + matchLength + 20);
+      const localCtx = `${before} ${after}`;
+
+      if (IGNORE_PRICE_CONTEXT_RE.test(localCtx) || IGNORE_PRICE_CONTEXT_RE.test(line)) {
+        return;
+      }
+
+      const lineH = Math.max(8, (lineObj.bbox?.y1 || 20) - (lineObj.bbox?.y0 || 0));
+      const isClub = CLUB_PRICE_CONTEXT_RE.test(localCtx) || CLUB_PRICE_CONTEXT_RE.test(line);
+      const isFull = FULL_PRICE_CONTEXT_RE.test(localCtx) || FULL_PRICE_CONTEXT_RE.test(line);
+
+      // Evita duplicar exatamente o mesmo número na mesma linha
+      const alreadySame = candidates.some(c => Math.abs(c.val - val) < 0.001 && c.lineIndex === lineIndex);
+      if (alreadySame) return;
+
+      candidates.push({
+        val: Number(val.toFixed(2)),
+        height: lineH,
+        hasCurrency,
+        isClub,
+        isFull,
+        lineIndex,
+        score: lineH * 2 + (hasCurrency ? 25 : 0)
+      });
+    };
+
+    lines.forEach((lineObj, lineIndex) => {
+      const line = lineObj.text || '';
+      if (!line) return;
+
+      // 1. Padrão brasileiro com milhar e vírgula
+      let m;
+      let foundDecimalInLine = false;
+      brPriceRe.lastIndex = 0;
+      while ((m = brPriceRe.exec(line)) !== null) {
+        const val = this.parseBrazilianPriceString(m[1]);
+        const hasCur = /R\$/i.test(m[0]);
+        pushCandidate(val, lineObj, m.index, m[0].length, hasCur, lineIndex);
+        foundDecimalInLine = true;
+      }
+
+      // 2. Fallback caso OCR troque vírgula por ponto ("24.90")
+      if (!foundDecimalInLine) {
+        dotPriceRe.lastIndex = 0;
+        while ((m = dotPriceRe.exec(line)) !== null) {
+          const val = parseFloat(m[1]);
+          const hasCur = /R\$/i.test(m[0]);
+          pushCandidate(val, lineObj, m.index, m[0].length, hasCur, lineIndex);
+          foundDecimalInLine = true;
+        }
+      }
+
+      // 3. Fallback caso centavos estejam separados por espaço em fonte gigante ("24 90")
+      if (!foundDecimalInLine && !/\d{4,}/.test(line)) {
+        spacedPriceRe.lastIndex = 0;
+        while ((m = spacedPriceRe.exec(line)) !== null) {
+          const val = parseFloat(`${m[1]}.${m[2]}`);
+          pushCandidate(val, lineObj, m.index, m[0].length, false, lineIndex);
+        }
+      }
+    });
+
+    if (candidates.length === 0) {
+      return { precoCheio: null, precoClube: null };
+    }
+
+    // Deduplica valores iguais mantendo o de maior score / flags combinadas
+    const byValue = new Map();
+    for (const c of candidates) {
+      const key = c.val.toFixed(2);
+      const prev = byValue.get(key);
+      if (!prev) {
+        byValue.set(key, { ...c });
+      } else {
+        prev.score = Math.max(prev.score, c.score);
+        prev.height = Math.max(prev.height, c.height);
+        prev.isClub = prev.isClub || c.isClub;
+        prev.isFull = prev.isFull || c.isFull;
+        prev.hasCurrency = prev.hasCurrency || c.hasCurrency;
+      }
+    }
+
+    const unique = Array.from(byValue.values()).sort((a, b) => b.score - a.score);
+
+    if (unique.length === 1) {
+      return { precoCheio: unique[0].val, precoClube: null };
+    }
+
+    // Tenta identificar par explícito Cheio vs Clube
+    const clubLabeled = unique.filter(c => c.isClub).sort((a, b) => a.val - b.val);
+    const nonClub = unique.filter(c => !c.isClub).sort((a, b) => b.val - a.val);
+
+    if (clubLabeled.length > 0 && nonClub.length > 0) {
+      const clubVal = clubLabeled[0].val;
+      const fullCandidate = nonClub.find(c => c.val > clubVal) || nonClub[0];
+      if (fullCandidate.val > clubVal) {
+        return { precoCheio: fullCandidate.val, precoClube: clubVal };
+      }
+    }
+
+    // Se há palavra de Clube no rótulo ou dois preços destacados onde o menor está entre 45% e 99% do maior
+    const topTwo = unique.slice(0, 2);
+    const high = topTwo[0].val >= topTwo[1].val ? topTwo[0] : topTwo[1];
+    const low = topTwo[0].val < topTwo[1].val ? topTwo[0] : topTwo[1];
+
+    if (low.val < high.val && (hasClubWordOverall || (low.val >= high.val * 0.45 && low.height >= 12))) {
+      return { precoCheio: high.val, precoClube: low.val };
+    }
+
+    return { precoCheio: unique[0].val, precoClube: null };
+  },
+
+  // Seleciona a linha de título com maior altura de fonte (bbox.y1 - bbox.y0) e condensa para o essencial
+  extractHeadlineDescription(lines, canvasHeight, overallConfidence = 70) {
+    if (!lines || lines.length === 0 || overallConfidence < 35) {
+      return { name: '', lowConfidence: true };
+    }
+
+    const scoredLines = [];
+
+    for (const lineObj of lines) {
+      const raw = (lineObj.text || '').trim();
+      if (!raw) continue;
+
+      const box = lineObj.bbox || { x0: 0, y0: 0, x1: 100, y1: 20 };
+      const height = Math.max(6, (box.y1 || 20) - (box.y0 || 0));
+      const centerY = ((box.y0 || 0) + (box.y1 || 20)) / 2;
+      const conf = lineObj.confidence ?? overallConfidence;
+
+      // Descarta linhas que são apenas preço, rótulo de preço (Clube/Normal), parcelamento ou imposto/referência
+      if (IGNORE_PRICE_CONTEXT_RE.test(raw) && !/[a-zA-ZÀ-ÿ]{4,}/.test(raw.replace(IGNORE_PRICE_CONTEXT_RE, ''))) {
+        continue;
+      }
+      if (/\d{1,3}(?:\.\d{3})*,\d{2}/.test(raw) && (CLUB_PRICE_CONTEXT_RE.test(raw) || FULL_PRICE_CONTEXT_RE.test(raw))) {
+        continue;
+      }
+
+      const cleaned = this.cleanAndNormalizeHeadline(raw);
+      if (!cleaned.text || !cleaned.isReliable) continue;
+
+      // Hierarquia visual: maior altura de fonte na faixa superior/principal vence sobre linhas técnicas menores
+      const upperWeight = centerY <= canvasHeight * 0.65 ? 1.25 : 0.78;
+      const wordBonus = cleaned.wordCount >= 2 ? 1.15 : 0.9;
+      const score = height * upperWeight * wordBonus;
+
+      scoredLines.push({
+        text: cleaned.text,
+        height,
+        y0: box.y0 || 0,
+        y1: box.y1 || 20,
+        conf,
+        score
+      });
+    }
+
+    if (scoredLines.length === 0) {
+      return { name: '', lowConfidence: true };
+    }
+
+    scoredLines.sort((a, b) => b.score - a.score);
+    const primary = scoredLines[0];
+
+    if (primary.conf < 38) {
+      return { name: '', lowConfidence: true };
+    }
+
+    // Se houver continuação imediata com altura de fonte equivalente (>= 82% do título principal), combina mantendo concisão
+    let finalText = primary.text;
+    const continuation = scoredLines.find(other => {
+      if (other === primary) return false;
+      const isRightBelow = other.y0 >= primary.y0 && (other.y0 - primary.y1) <= primary.height * 0.9;
+      const sameVisualHierarchy = other.height >= primary.height * 0.82;
+      return isRightBelow && sameVisualHierarchy;
+    });
+
+    if (continuation && (finalText.length + continuation.text.length + 1) <= 44) {
+      finalText = `${finalText} ${continuation.text}`;
+    }
+
+    return { name: finalText.trim(), lowConfidence: false };
+  },
+
+  // Normaliza abreviações coladas ("ABS.INTIMUS INT.SUPER C/16 L+P-" -> "Abs. Intimus Int. Super c/16") e limpa ruído
+  cleanAndNormalizeHeadline(rawLine) {
+    let s = (rawLine || '')
+      // Remove preços, datas, códigos > 6 dígitos, termos de rodapé e sufixos de promoção (ex: L+P-)
+      .replace(/R\$\s*\d{1,3}(?:\.\d{3})*(?:[.,]\d{2})?/gi, ' ')
+      .replace(/\b\d{1,3}(?:\.\d{3})*,\d{2}\b/g, ' ')
+      .replace(/\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b/g, ' ')
+      .replace(/\b\d{7,14}\b/g, ' ')
+      .replace(/\b(?:cod|c[oó]d|sku|ean|plu|lote|ref|ncm)\s*[:.#-]?\s*[a-z0-9-]+\b/gi, ' ')
+      .replace(FOOTER_NOISE_RE, ' ')
+      .replace(/\b[A-Z]\+P-?\b/gi, ' ')
+      .replace(/\+P-?\b/gi, ' ')
+      // Separa abreviações coladas por ponto ("ABS.INTIMUS" -> "ABS. INTIMUS", "INT.SUPER" -> "INT. SUPER")
+      .replace(/([a-zA-ZÀ-ÿ]{2,})\.(?=[a-zA-ZÀ-ÿ]{2,})/g, '$1. ')
+      // Normaliza C/16, c/ 16 -> c/16
+      .replace(/\bc\/\s*(\d+)/gi, 'c/$1')
+      // Normaliza medidas espaçadas ("1 L" -> "1L", "500 ml" -> "500ml")
+      .replace(/\b(\d+(?:[.,]\d+)?)\s*(kg|gr|g|mg|ml|lt|l)\b/gi, (_, num, u) => {
+        const unit = u.toLowerCase();
+        const formattedNum = num.replace(',', '.');
+        if (unit === 'l' || unit === 'lt') return `${formattedNum}L`;
+        if (unit === 'gr') return `${formattedNum}g`;
+        return `${formattedNum}${unit}`;
+      })
+      // Preserva letras, números, ponto abreviativo, barra em c/16, aspas de polegada (43") e hífen
+      .replace(/[^a-zA-Z0-9áéíóúâêîôûãõçÁÉÍÓÚÂÊÎÔÛÃÕÇ."/%-\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!s) return { text: '', isReliable: false, wordCount: 0 };
+
+    const rawTokens = s.split(' ').filter(Boolean);
+    const outTokens = [];
+    let droppedNoise = 0;
+
+    for (const tok of rawTokens) {
+      const cleanEdge = tok.replace(/^[-./]+|[-/]+$/g, '');
+      if (!cleanEdge) continue;
+
+      // Mantém formatos como c/16, 43", 1L, 500ml, 200g
+      if (/^c\/\d+$/i.test(cleanEdge)) {
+        outTokens.push(cleanEdge.toLowerCase());
+        continue;
+      }
+      if (/^\d{1,3}"$/.test(cleanEdge)) {
+        outTokens.push(cleanEdge);
+        continue;
+      }
+      if (/^\d+(?:\.\d+)?(?:kg|g|mg|ml|L)$/i.test(cleanEdge)) {
+        const normalizedMeasure = cleanEdge.endsWith('l') && !cleanEdge.endsWith('ml')
+          ? cleanEdge.slice(0, -1) + 'L'
+          : cleanEdge;
+        outTokens.push(normalizedMeasure);
+        continue;
+      }
+
+      // Ignora números soltos aleatórios (> 2 dígitos sem unidade) ou repetição de caracteres de reflexo
+      if (/^\d{3,}$/.test(cleanEdge)) {
+        droppedNoise++;
+        continue;
+      }
+      if (/(.)\1{2,}/.test(cleanEdge.toLowerCase())) {
+        droppedNoise++;
+        continue;
+      }
+
+      const normNoDots = cleanEdge.replace(/\.+$/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const lower = normNoDots.toLowerCase();
+
+      // Rejeita tokens soltos de 1 letra (ruído de reflexo), exceto conectores no meio
+      if (lower.length === 1 && !['e', 'a', 'o'].includes(lower) && !/^\d$/.test(lower)) {
+        droppedNoise++;
+        continue;
+      }
+
+      // Rejeita sequências sem vogais não reconhecidas (lixo de OCR)
+      if (lower.length >= 2 && /[a-z]/.test(lower) && !/[aeiouy]/.test(lower) && !EXPAND_WORDS[lower] && !ACRONYMS_UPPER.has(normNoDots.toUpperCase()) && !cleanEdge.endsWith('.')) {
+        droppedNoise++;
+        continue;
+      }
+
+      // Formatação inteligente preservando ponto abreviativo (Abs., Int.), siglas (TV, LG) e acentos conhecidos
+      const hadDot = cleanEdge.endsWith('.');
+      const upper = normNoDots.toUpperCase();
+
+      if (ACRONYMS_UPPER.has(upper)) {
+        outTokens.push(upper);
+      } else if (!hadDot && EXPAND_WORDS[lower]) {
+        outTokens.push(EXPAND_WORDS[lower]);
+      } else if (['de', 'da', 'do', 'das', 'dos', 'com', 'e', 'em', 'sem'].includes(lower)) {
+        outTokens.push(lower);
+      } else {
+        const base = cleanEdge.replace(/\.+$/, '');
+        const titled = base.charAt(0).toUpperCase() + base.slice(1).toLowerCase();
+        outTokens.push(hadDot ? `${titled}.` : titled);
+      }
+    }
+
+    // Remove conectores soltos nas pontas
+    while (outTokens.length > 0 && ['de', 'da', 'do', 'com', 'e', 'em', 'a', 'o'].includes(outTokens[0].toLowerCase())) {
+      outTokens.shift();
+    }
+    while (outTokens.length > 0 && ['de', 'da', 'do', 'com', 'e', 'em', 'a', 'o'].includes(outTokens[outTokens.length - 1].toLowerCase())) {
+      outTokens.pop();
+    }
+
+    const realWords = outTokens.filter(t => /[a-zA-ZÀ-ÿ]{2,}/.test(t));
+    const isReliable = realWords.length > 0 && !(droppedNoise > realWords.length && realWords.length < 2);
+
+    // Mantém essencialmente até 6 tokens claros para não poluir o card
+    const finalText = outTokens.slice(0, 6).join(' ');
+    return {
+      text: finalText,
+      isReliable: isReliable && finalText.length >= 3,
+      wordCount: realWords.length
+    };
+  },
+
+  // Formata centavos inteiros ("179800" -> "1.798,00")
   formatCentsToBRL(rawDigits) {
     const cleanDigits = (rawDigits || '').toString().replace(/\D/g, '');
     if (!cleanDigits) return '0,00';

@@ -1,5 +1,5 @@
-// Service Worker para Carrinho Certo PWA - Offline First (Versão 6: Modais Mobile + Mira Larga OCR + Descrição Essencial)
-const CACHE_NAME = 'carrinho-certo-v6';
+// Service Worker para Carrinho Certo PWA - Offline First (Versão 7: UX Limpa, OCR <1s e Cheio vs Clube)
+const CACHE_NAME = 'carrinho-certo-v7';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -44,6 +44,23 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
+
+  // Cacheia scripts/modelos do OCR Tesseract (jsdelivr) para inicialização instantânea e offline
+  if (url.hostname.includes('cdn.jsdelivr.net') && (url.pathname.includes('tesseract') || url.pathname.includes('traineddata'))) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((res) => {
+          if (res && res.status === 200) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return res;
+        }).catch(() => cached);
+      })
+    );
+    return;
+  }
 
   // Deixa requisições do backend do Firestore passarem direto (o SDK do Firestore gerencia seu próprio IndexedDB offline)
   if (url.hostname.includes('googleapis.com') || url.hostname.includes('firebaseio.com')) {
