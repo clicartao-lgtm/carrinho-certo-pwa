@@ -79,6 +79,10 @@ class CarrinhoCertoApp {
     this.elModalItemSubtitle = document.getElementById('modal-item-subtitle');
     this.elModalProductNameInput = document.getElementById('modal-product-name-input');
     this.elMatchingStatusContainer = document.getElementById('matching-status-container');
+    this.elScaleInfoBar = document.getElementById('scale-info-bar');
+    this.elScaleInfoText = document.getElementById('scale-info-text');
+    this.elBtnToggleScaleMode = document.getElementById('btn-toggle-scale-mode');
+    this.scaleContext = null;
     this.elBoxFullPrice = document.getElementById('box-full-price');
     this.elBoxClubPrice = document.getElementById('box-club-price');
     this.elRawPriceInput = document.getElementById('raw-price-input');
@@ -314,6 +318,9 @@ class CarrinhoCertoApp {
     this.elBtnConfirmPrice.addEventListener('click', () => this.confirmItemPrice());
     this.elBtnConfirmAndScanNext.addEventListener('click', () => this.confirmAndScanNext());
     this.elModalPriceClose.addEventListener('click', () => this.closePriceModal());
+    if (this.elBtnToggleScaleMode) {
+      this.elBtnToggleScaleMode.addEventListener('click', () => this.toggleScaleMode());
+    }
 
     // Modal Caixa
     this.elBtnCheckCashier.addEventListener('click', () => this.openCashierModal());
@@ -423,7 +430,9 @@ class CarrinhoCertoApp {
     const fullPrice = Scanner.parseBRLToFloat(this.elRawPriceInput.value);
     const clubPrice = Scanner.parseBRLToFloat(this.elClubPriceInput.value);
     const qty = parseFloat(this.elItemQtyInput.value) || 1;
-    const unitLabel = this.activeItemForPrice?.unit || 'un';
+    const unitLabel = (this.scaleContext && this.scaleContext.mode === 'kg')
+      ? 'kg'
+      : (this.activeItemForPrice?.unit || (qty % 1 !== 0 ? 'kg' : 'un'));
     const fullTotal = fullPrice * qty;
 
     let html = `${qty} ${unitLabel} × ${this.formatBRL(fullPrice)} = <strong>${this.formatBRL(fullTotal)}</strong>`;
@@ -434,20 +443,66 @@ class CarrinhoCertoApp {
     this.elModalItemTotalPreview.innerHTML = html;
   }
 
+  renderScaleInfoBar() {
+    if (!this.elScaleInfoBar) return;
+    const ctx = this.scaleContext;
+    if (!ctx || !ctx.isScaleLabel) {
+      this.elScaleInfoBar.classList.add('hidden');
+      return;
+    }
+
+    const canToggleKg = Boolean(ctx.pesoKg && ctx.precoPorKg);
+    if (ctx.mode === 'kg' && canToggleKg) {
+      this.elScaleInfoText.textContent = `⚖️ Balança (por kg): ${ctx.pesoKg.toFixed(3).replace('.', ',')} kg × ${this.formatBRL(ctx.precoPorKg)}/kg`;
+      this.elBtnToggleScaleMode.textContent = `Usar Total (${this.formatBRL(ctx.totalPrice)})`;
+      this.elBtnToggleScaleMode.classList.remove('hidden');
+    } else if (canToggleKg) {
+      this.elScaleInfoText.textContent = `⚖️ Balança: TOTAL R$ (${ctx.pesoKg.toFixed(3).replace('.', ',')} kg • ${this.formatBRL(ctx.precoPorKg)}/kg)`;
+      this.elBtnToggleScaleMode.textContent = 'Ajustar por Peso/kg';
+      this.elBtnToggleScaleMode.classList.remove('hidden');
+    } else {
+      this.elScaleInfoText.textContent = '⚖️ Etiqueta de balança (priorizado TOTAL R$)';
+      this.elBtnToggleScaleMode.classList.add('hidden');
+    }
+    this.elScaleInfoBar.classList.remove('hidden');
+  }
+
+  toggleScaleMode() {
+    const ctx = this.scaleContext;
+    if (!ctx || !ctx.pesoKg || !ctx.precoPorKg) return;
+
+    if (ctx.mode === 'total') {
+      ctx.mode = 'kg';
+      this.priceRawDigits = Math.round(ctx.precoPorKg * 100).toString();
+      this.elRawPriceInput.value = Scanner.formatCentsToBRL(this.priceRawDigits);
+      this.elItemQtyInput.value = ctx.pesoKg;
+    } else {
+      ctx.mode = 'total';
+      this.priceRawDigits = ctx.totalPrice ? Math.round(ctx.totalPrice * 100).toString() : '';
+      this.elRawPriceInput.value = Scanner.formatCentsToBRL(this.priceRawDigits);
+      this.elItemQtyInput.value = 1;
+    }
+    this.renderScaleInfoBar();
+    this.updateItemTotalPreview();
+  }
+
   // Captura na mira do topo -> libera stream imediatamente -> OCR passada única (<1s) -> abre confirmação editável
   async handleCaptureOcr() {
     if (this.elAimReticle) this.elAimReticle.classList.add('detected');
 
-    const { name, precoCheio, precoClube, lowConfidenceName } = await Scanner.captureAndReadOnce();
+    const { name, precoCheio, precoClube, isScaleLabel, pesoKg, precoPorKg, lowConfidenceName } = await Scanner.captureAndReadOnce();
 
     if (this.elAimReticle) this.elAimReticle.classList.remove('detected');
 
     this.activeItemForPrice = null;
     this.selectedPendingMatch = null;
     this.isEditingCartItem = false;
+    this.scaleContext = isScaleLabel
+      ? { isScaleLabel: true, mode: 'total', totalPrice: precoCheio, pesoKg, precoPorKg }
+      : null;
 
     this.priceRawDigits = precoCheio && precoCheio > 0 ? Math.round(precoCheio * 100).toString() : '';
-    this.clubPriceRawDigits = precoClube && precoClube > 0 && precoCheio && precoClube < precoCheio
+    this.clubPriceRawDigits = !isScaleLabel && precoClube && precoClube > 0 && precoCheio && precoClube < precoCheio
       ? Math.round(precoClube * 100).toString()
       : '';
 
@@ -457,23 +512,26 @@ class CarrinhoCertoApp {
     this.setActivePriceField('full');
 
     if (name) {
-      this.elModalProductNameInput.placeholder = 'Digite ou edite o nome do produto...';
+      this.elModalProductNameInput.placeholder = 'Toque para digitar o produto...';
       this.elModalProductNameInput.value = name;
       this.runMatchingEngine(name);
     } else {
       this.elModalProductNameInput.value = '';
-      this.elModalProductNameInput.placeholder = lowConfidenceName
-        ? 'Nome não ficou claro — toque para digitar...'
-        : 'Digite o nome do produto...';
+      this.elModalProductNameInput.placeholder = 'Toque para digitar o produto...';
       this.elMatchingStatusContainer.classList.add('hidden');
     }
 
     this.elModalItemName.textContent = name ? 'Etiqueta Lida' : 'Confirmar Etiqueta';
-    this.elModalItemSubtitle.textContent = precoClube
-      ? 'Preço Cheio + Clube identificados • Edite em 1 toque'
-      : 'Confira nome e valor antes de salvar';
+    if (isScaleLabel) {
+      this.elModalItemSubtitle.textContent = 'Etiqueta de balança • Valor TOTAL R$ selecionado';
+    } else if (precoClube) {
+      this.elModalItemSubtitle.textContent = 'Preço Cheio + Clube identificados • Edite em 1 toque';
+    } else {
+      this.elModalItemSubtitle.textContent = 'Confira nome e valor antes de salvar';
+    }
     this.elBtnConfirmPrice.textContent = '✓ Adicionar';
 
+    this.renderScaleInfoBar();
     this.updateItemTotalPreview();
     this.elModalPrice.classList.remove('hidden');
     if (this.elModalPriceBody) this.elModalPriceBody.scrollTop = 0;
@@ -485,18 +543,20 @@ class CarrinhoCertoApp {
     this.activeItemForPrice = null;
     this.selectedPendingMatch = null;
     this.isEditingCartItem = false;
+    this.scaleContext = null;
     this.priceRawDigits = '';
     this.clubPriceRawDigits = '';
     this.elRawPriceInput.value = '0,00';
     this.elClubPriceInput.value = '';
     this.elItemQtyInput.value = 1;
     this.elModalProductNameInput.value = '';
-    this.elModalProductNameInput.placeholder = 'Ex: Açaí Tradicional 1L...';
+    this.elModalProductNameInput.placeholder = 'Toque para digitar o produto...';
     this.elMatchingStatusContainer.classList.add('hidden');
     this.elModalItemName.textContent = 'Adicionar Item Manual';
     this.elModalItemSubtitle.textContent = 'Informe produto e preço';
     this.elBtnConfirmPrice.textContent = '✓ Adicionar';
     this.setActivePriceField('full');
+    this.renderScaleInfoBar();
     this.updateItemTotalPreview();
     this.elModalPrice.classList.remove('hidden');
     if (this.elModalPriceBody) this.elModalPriceBody.scrollTop = 0;
@@ -508,6 +568,7 @@ class CarrinhoCertoApp {
     this.activeItemForPrice = item;
     this.isEditingCartItem = isCartEdit;
     this.selectedPendingMatch = isCartEdit ? null : item;
+    this.scaleContext = null;
 
     const fullVal = isCartEdit ? (item.precoCheio ?? item.price ?? 0) : 0;
     const clubVal = isCartEdit ? (item.precoClube || 0) : 0;
@@ -519,7 +580,7 @@ class CarrinhoCertoApp {
     this.elClubPriceInput.value = this.clubPriceRawDigits ? Scanner.formatCentsToBRL(this.clubPriceRawDigits) : '';
     this.elItemQtyInput.value = item.qty || 1;
     this.elModalItemName.textContent = item.name;
-    this.elModalProductNameInput.placeholder = 'Digite ou edite o nome do produto...';
+    this.elModalProductNameInput.placeholder = 'Toque para digitar o produto...';
     this.elModalProductNameInput.value = item.name;
     this.elMatchingStatusContainer.classList.add('hidden');
     this.elBtnConfirmPrice.textContent = isCartEdit ? 'Atualizar Item' : '✓ Adicionar';
@@ -533,6 +594,7 @@ class CarrinhoCertoApp {
     }
 
     this.setActivePriceField('full');
+    this.renderScaleInfoBar();
     this.updateItemTotalPreview();
     this.elModalPrice.classList.remove('hidden');
     if (this.elModalPriceBody) this.elModalPriceBody.scrollTop = 0;
@@ -542,6 +604,7 @@ class CarrinhoCertoApp {
     this.elModalPrice.classList.add('hidden');
     this.activeItemForPrice = null;
     this.isEditingCartItem = false;
+    this.scaleContext = null;
   }
 
   // Motor de Vinculação Offline em 3 Níveis (Etiqueta x Lista Falta Pegar)
@@ -627,7 +690,9 @@ class CarrinhoCertoApp {
       const newId = matchedPending
         ? matchedPending.id
         : ('item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6));
-      const unit = matchedPending ? (matchedPending.unit || 'un') : 'un';
+      const unit = (this.scaleContext && this.scaleContext.mode === 'kg') || (qty % 1 !== 0)
+        ? 'kg'
+        : (matchedPending ? (matchedPending.unit || 'un') : 'un');
 
       this.cartItems.unshift({
         id: newId,

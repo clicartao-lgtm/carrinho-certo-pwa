@@ -1,5 +1,5 @@
-// Service Worker para Carrinho Certo PWA - Offline First (Versão 7: UX Limpa, OCR <1s e Cheio vs Clube)
-const CACHE_NAME = 'carrinho-certo-v7';
+// Service Worker para Carrinho Certo PWA - Offline First (Versão 8: Contraste Suave, Título Principal e Balança TOTAL R$)
+const CACHE_NAME = 'carrinho-certo-v8';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
